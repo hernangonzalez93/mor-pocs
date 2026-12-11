@@ -92,6 +92,7 @@ services:
       PRICING_URL: http://pricing:8000
       CHECKOUT_SECRET_KEY: sk_test_andes
       MERCHANT_ID: andes-outdoor
+      MCP_ALLOWED_ORIGINS: http://localhost:7004
     ports: ["7005:8000"]
 
   # Tienda de ejemplo del merchant que integra el checkout (widget, iframe, redirect, API, MCP).

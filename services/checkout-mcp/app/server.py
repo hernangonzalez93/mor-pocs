@@ -129,5 +129,26 @@ def change_checkout_country(session_id: str, country: str) -> dict:
             "payment_methods": [m["name"] for m in s["payment_methods"]], "changes": s.get("changes")}
 
 
+def build_app():
+    """App HTTP del MCP con CORS, para que un navegador (el chat de la tienda demo) pueda llamarlo.
+
+    Los clientes de escritorio (Claude Code, Claude Desktop) no necesitan CORS; los navegadores sí.
+    En producción, limitar MCP_ALLOWED_ORIGINS a los dominios propios y exigir autenticación.
+    """
+    from starlette.middleware.cors import CORSMiddleware
+
+    app = mcp.streamable_http_app()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in os.getenv("MCP_ALLOWED_ORIGINS", "http://localhost:7004").split(",") if o.strip()],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+        expose_headers=["Mcp-Session-Id"],
+    )
+    return app
+
+
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    import uvicorn
+
+    uvicorn.run(build_app(), host="0.0.0.0", port=8000)

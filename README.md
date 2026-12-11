@@ -46,7 +46,7 @@ Espera ~20 s y abre:
 | http://localhost:7002/store | **Tienda MoR** (comprador final): elige país, ve precios con todo incluido, paga |
 | http://localhost:7002/admin | **Backoffice Pricing**: países, impuestos, fees, FX, promociones, tracking, matriz, auditoría |
 | http://localhost:7003/admin | **Panel del merchant (Checkout)**: apariencia, métodos de pago, snippets de integración, sesiones. Clave: `sk_test_andes` |
-| http://localhost:7004 | **Tienda del merchant** con el checkout integrado (widget / iframe / redirect) |
+| http://localhost:7004 | **Tienda del merchant** con el checkout integrado (widget / iframe / redirect) y un **chat asistente que compra vía MCP** (botón 🤖) |
 | http://localhost:7001 | **Web del merchant simulada**: su catálogo y un panel para cambiar precios |
 | http://localhost:7002/docs · http://localhost:7003/docs | Documentación OpenAPI (Swagger) de cada API |
 | http://localhost:7005/mcp | Servidor MCP (streamable HTTP) |

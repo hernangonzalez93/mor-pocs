@@ -244,6 +244,25 @@ Ejemplo de conversación: *"Busca una carpa para Chile, ¿cuánto cuesta con tod
 Créame el link de pago"*. El agente usa `search_catalog`, luego `quote_cart` y por último `create_checkout`, y responde
 con el `payment_link`. El pago lo hace siempre la persona, en la página segura del MoR.
 
+**Chat de ejemplo en la tienda demo.** En http://localhost:7004, el botón flotante
+**"🤖 Compra con un asistente IA"** abre un chat que usa este MCP desde el navegador.
+El código está en `services/demo-store/mcp-chat.js`.
+
+- **Qué es real:** las herramientas. Al abrirse, el chat hace el saludo del protocolo (`initialize` y
+  `tools/list`, igual que Claude) y cada respuesta sale de un `tools/call` real.
+  En cada mensaje, el panel 🔧 muestra la petición y la respuesta JSON-RPC exactas.
+- **Qué es simulado:** el razonamiento. En vez de un modelo de IA, unas reglas simples entienden
+  frases como "¿qué carpas tienen para Chile?", "agrega la primera", "usa el cupón BIENVENIDO15",
+  "dame el link", "mejor envíalo a México" o "¿ya se pagó?". Así la demo funciona sin claves de API.
+  Para usar un modelo real, se reemplaza la función `decide()` por una llamada al modelo,
+  pasándole las herramientas de `tools/list`.
+- **Detalle de agente:** después de entregar el link, el asistente consulta
+  `get_checkout_status` cada 4 s en silencio y avisa en el chat cuando el pago se aprueba.
+
+Para que un navegador pueda llamar al MCP, el servidor habilita CORS solo para los orígenes de
+`MCP_ALLOWED_ORIGINS` (en la demo, `http://localhost:7004`). Los clientes de escritorio, como Claude Code,
+no lo necesitan.
+
 ### 1.8 Confirmar la orden en tu servidor (webhook)
 
 Cualquier integración termina igual. Cuando un pago se aprueba, el MoR envía un `POST` a la

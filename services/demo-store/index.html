@@ -145,5 +145,7 @@ window.addEventListener('message', e => {
 if (new URLSearchParams(location.search).has('paid')) log('✅ volviste desde el checkout alojado', Object.fromEntries(new URLSearchParams(location.search)));
 loadProducts();
 </script>
+<!-- 5º modo de integración: un asistente que compra usando las herramientas MCP del checkout. -->
+<script src="mcp-chat.js"></script>
 </body>
 </html>
