@@ -8,8 +8,12 @@ from __future__ import annotations
 
 import os
 
+from pathlib import Path
+
 import httpx
 from mcp.server.fastmcp import FastMCP
+from starlette.requests import Request
+from starlette.responses import FileResponse, Response
 
 CHECKOUT_URL = os.getenv("CHECKOUT_URL", "http://localhost:7003").rstrip("/")
 PRICING_URL = os.getenv("PRICING_URL", "http://localhost:7002").rstrip("/")
@@ -127,6 +131,15 @@ def change_checkout_country(session_id: str, country: str) -> dict:
               headers={"X-Actor": "mcp-agent"})
     return {"session_id": s["id"], "country": s["country"], "currency": s["currency"], "total": s["total"],
             "payment_methods": [m["name"] for m in s["payment_methods"]], "changes": s.get("changes")}
+
+
+CHAT_JS = Path(__file__).parent / "static" / "chat.js"
+
+
+@mcp.custom_route("/chat.js", methods=["GET"])
+async def chat_widget(request: Request) -> Response:
+    """Widget de chat listo para incrustar en cualquier web: <script src="…/chat.js"></script>."""
+    return FileResponse(CHAT_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
 def build_app():

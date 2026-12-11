@@ -1,5 +1,14 @@
 /*!
- * Chat de ejemplo con el MCP del checkout.
+ * Chat asistente de compras sobre el MCP del checkout (widget de una línea).
+ *
+ *   <script src="http://localhost:7005/chat.js"
+ *           data-title="Asistente MoR Store"        nombre que se muestra
+ *           data-brand="MoR Store"                  quién vende (saludos y despedida)
+ *           data-color="#4f46e5" data-color2="#0ea5e9"   colores del degradado
+ *           data-position="left"                    right (defecto) o left
+ *           data-country="CL"></script>             país inicial opcional
+ *
+ *   API para la página: MorChat.open(), MorChat.setCountry('MX').
  *
  * Qué es real y qué es simulado:
  *  - REAL: las herramientas. Cada respuesta del asistente sale de llamar por JSON-RPC al
@@ -13,7 +22,13 @@
  */
 (function () {
   'use strict';
-  const MCP_URL = 'http://localhost:7005/mcp';
+  const SCRIPT = document.currentScript;
+  const CFG = (SCRIPT && SCRIPT.dataset) || {};
+  const MCP_URL = (SCRIPT ? new URL(SCRIPT.src).origin : 'http://localhost:7005') + '/mcp';
+  const BRAND = CFG.brand || 'Andes Outdoor';
+  const TITLE = CFG.title || `Asistente ${BRAND}`;
+  const C1 = CFG.color || 'var(--mc1)', C2 = CFG.color2 || '#0f766e';
+  const SIDE = CFG.position === 'left' ? 'left' : 'right';
 
   // ------------------------------------------------------------------ cliente MCP (JSON-RPC sobre HTTP)
   let rpcId = 0;
@@ -49,7 +64,7 @@
   }
 
   // ------------------------------------------------------------------ estado de la conversación
-  const S = { country: null, coupon: null, cart: [], last: [], currency: null, session: null, poll: null, tools: [] };
+  const S = { country: null, coupon: null, cart: [], last: [], query: '', currency: null, session: null, poll: null, tools: [] };
   const NAMES = { CL: 'Chile', MX: 'México', BR: 'Brasil', CO: 'Colombia', PE: 'Perú', ES: 'España', GB: 'Reino Unido', US: 'Estados Unidos' };
   const COUNTRY_WORDS = [
     ['estados unidos', 'US'], ['eeuu', 'US'], ['usa', 'US'], ['nueva york', 'US'], ['miami', 'US'],
@@ -77,7 +92,7 @@
     const t = norm(text);
     let replied = false;
 
-    if (/\b(hola|buenas|hey)\b/.test(t) && t.length < 20) return say('¡Hola! 👋 Soy el asistente de Andes Outdoor. Pregúntame por un producto y tu país, por ejemplo: <em>"¿Qué carpas tienen para Chile?"</em>');
+    if (/\b(hola|buenas|hey)\b/.test(t) && t.length < 20) return say(`¡Hola! 👋 Soy el asistente de ${BRAND}. Pregúntame por un producto y tu país, por ejemplo: <em>"¿Qué carpas tienen para Chile?"</em>`);
     if (/ayuda|que puedes|como funciona|que haces/.test(t)) return say(HELP);
     if (/vaci|borra|limpia/.test(t) && /carrito/.test(t)) { S.cart = []; return say('🧹 Vacié tu carrito.'); }
 
@@ -119,7 +134,7 @@
       let pick = ref !== null && S.last.length ? S.last.at(ref) : null;
       if (!pick && query) {
         const r = await callTool('search_catalog', { country: S.country, query, coupon: S.coupon });
-        S.currency = r.currency; S.last = r.products;
+        S.currency = r.currency; S.last = r.products; S.query = query;
         if (r.products.length === 1) pick = r.products[0];
         else return showProducts(r, `Encontré ${r.products.length} opciones. ¿Cuál agrego? (di <em>"la primera"</em>, <em>"la 2"</em>…)`);
       }
@@ -143,7 +158,7 @@
     if (replied && !query) return;
     if (needCountry()) return;
     const r = await callTool('search_catalog', { country: S.country, query: query || '', coupon: S.coupon });
-    S.currency = r.currency; S.last = r.products;
+    S.currency = r.currency; S.last = r.products; S.query = query || '';
     if (!r.products.length) return say(`No encontré "${esc(text)}" en el catálogo. Prueba con <em>carpa, botas, mochila, reloj, linterna, polar, botella</em> o <em>"todo el catálogo"</em>.`);
     showProducts(r, query ? `Esto tengo para <b>${NAMES[S.country]}</b>, con aranceles, impuestos y envío incluidos:` : `Este es el catálogo para <b>${NAMES[S.country]}</b>, todo incluido:`);
   }
@@ -202,7 +217,7 @@
             clearInterval(S.poll);
             S.cart = [];
             await callTool('get_checkout_status', { session_id: id }); // deja la llamada visible en el registro
-            say(`🎉 ¡Recibí la confirmación! Tu pago de <b>${money(s.total, s.currency)}</b> está aprobado. Te llegará un correo con el seguimiento. ¡Gracias por comprar en Andes Outdoor!`);
+            say(`🎉 ¡Recibí la confirmación! Tu pago de <b>${money(s.total, s.currency)}</b> está aprobado. Te llegará un correo con el seguimiento. ¡Gracias por comprar en ${BRAND}!`);
           } else say('🕒 Veo tu pago como <b>pendiente</b>: cuando el banco o el comercio lo confirme, te aviso aquí.');
         }
       } catch { /* reintenta en el próximo ciclo */ }
@@ -224,19 +239,20 @@
 
   // ------------------------------------------------------------------ interfaz
   const css = `
-  #mc-fab{position:fixed;right:22px;bottom:22px;z-index:50;border:0;border-radius:999px;padding:13px 18px;background:linear-gradient(135deg,#14532d,#0f766e);color:#fff;font-weight:600;box-shadow:0 10px 30px rgba(15,23,42,.3);cursor:pointer}
+  #mc-fab,#mc{--mc1:${C1};--mc2:${C2};--mcs:color-mix(in srgb,var(--mc1) 10%,#fff);--mcl:color-mix(in srgb,var(--mc1) 25%,#fff);--mct:color-mix(in srgb,var(--mc1) 85%,#000)}
+  #mc-fab{position:fixed;${SIDE}:22px;bottom:22px;z-index:50;border:0;border-radius:999px;padding:13px 18px;background:linear-gradient(135deg,var(--mc1),var(--mc2));color:#fff;font-weight:600;box-shadow:0 10px 30px rgba(15,23,42,.3);cursor:pointer}
   #mc-fab small{display:block;font-weight:400;opacity:.8;font-size:11px}
-  #mc{position:fixed;right:22px;bottom:22px;z-index:51;width:410px;max-width:calc(100vw - 24px);height:640px;max-height:calc(100vh - 44px);background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.35);display:none;flex-direction:column;overflow:hidden;font-size:13.5px}
+  #mc{position:fixed;${SIDE}:22px;bottom:22px;z-index:51;width:410px;max-width:calc(100vw - 24px);height:640px;max-height:calc(100vh - 44px);background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.35);display:none;flex-direction:column;overflow:hidden;font-size:13.5px}
   #mc.open{display:flex}
-  #mc header{background:linear-gradient(135deg,#14532d,#0f766e);color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:center}
+  #mc header{background:linear-gradient(135deg,var(--mc1),var(--mc2));color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:center}
   #mc header .av{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:18px}
   #mc header .st{font-size:11px;opacity:.85} #mc header .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#facc15;margin-right:4px}
   #mc header .dot.ok{background:#4ade80} #mc header button{margin-left:auto;background:transparent;border:0;color:#fff;font-size:20px;cursor:pointer;padding:0 4px}
-  #mc .ctx{background:#f0fdf4;border-bottom:1px solid #dcfce7;padding:6px 14px;font-size:11.5px;color:#166534;display:flex;gap:10px;flex-wrap:wrap}
+  #mc .ctx{background:var(--mcs);border-bottom:1px solid var(--mcl);padding:6px 14px;font-size:11.5px;color:var(--mct);display:flex;gap:10px;flex-wrap:wrap}
   #mc-msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f8fafc}
   .mc-m{max-width:88%;padding:9px 12px;border-radius:14px;line-height:1.45;animation:mcIn .25s ease}
   @keyframes mcIn{from{opacity:0;transform:translateY(6px)}}
-  .mc-u{align-self:flex-end;background:#14532d;color:#fff;border-bottom-right-radius:4px}
+  .mc-u{align-self:flex-end;background:var(--mc1);color:#fff;border-bottom-right-radius:4px}
   .mc-a{align-self:flex-start;background:#fff;border:1px solid #e2e8f0;border-bottom-left-radius:4px}
   .mc-a ul{margin:6px 0;padding-left:18px} .mc-hint{color:#64748b;font-size:12px;margin-top:6px}
   .mc-tools{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
@@ -249,23 +265,23 @@
   .mc-sep td{border-top:1px dashed #cbd5e1;padding:0} .mc-total td{font-weight:700;border-top:1px solid #0f172a;padding-top:4px}
   .mc-prods{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   .mc-prod{display:flex;gap:8px;align-items:center;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px}
-  .mc-n{width:20px;height:20px;border-radius:50%;background:#dcfce7;color:#166534;font-size:11px;display:grid;place-items:center;flex:none}
+  .mc-n{width:20px;height:20px;border-radius:50%;background:var(--mcl);color:var(--mct);font-size:11px;display:grid;place-items:center;flex:none}
   .mc-pn{flex:1} .mc-pn small{display:block;color:#b45309;font-size:11px}
   .mc-pp{text-align:right;white-space:nowrap} .mc-pp s{display:block;color:#94a3b8;font-size:11px}
-  .mc-prod button{border-radius:50%;width:26px;height:26px;padding:0;border:1px solid #14532d;color:#14532d;background:#fff;font-weight:700}
-  .mc-pay{display:block;text-align:center;margin:8px 0 2px;padding:10px;border-radius:10px;background:#14532d;color:#fff;text-decoration:none;font-weight:600}
+  .mc-prod button{border-radius:50%;width:26px;height:26px;padding:0;border:1px solid var(--mc1);color:var(--mc1);background:#fff;font-weight:700}
+  .mc-pay{display:block;text-align:center;margin:8px 0 2px;padding:10px;border-radius:10px;background:var(--mc1);color:#fff;text-decoration:none;font-weight:600}
   .mc-typing{align-self:flex-start;color:#64748b;font-size:12px}
   #mc-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;background:#fff}
-  #mc-chips button{flex:none;border-radius:999px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;font-size:12px;padding:5px 10px}
+  #mc-chips button{flex:none;border-radius:999px;border:1px solid var(--mcl);background:var(--mcs);color:var(--mct);font-size:12px;padding:5px 10px}
   #mc form{display:flex;gap:8px;padding:10px 12px 12px;background:#fff}
   #mc form input{flex:1;border-radius:999px;border:1px solid #cbd5e1;padding:9px 14px}
-  #mc form button{border-radius:999px;background:#14532d;color:#fff;border:0;padding:0 16px}`;
+  #mc form button{border-radius:999px;background:var(--mc1);color:#fff;border:0;padding:0 16px}`;
 
   const root = document.createElement('div');
   root.innerHTML = `<style>${css}</style>
-    <button id="mc-fab">🤖 Compra con un asistente IA<small>vía MCP · el 5º modo de integración</small></button>
+    <button id="mc-fab">🤖 Compra con un asistente IA<small>${esc(CFG.subtitle || 'te ayudo a elegir y pagar')}</small></button>
     <section id="mc" aria-label="Asistente de compras">
-      <header><div class="av">🤖</div><div><b>Asistente Andes Outdoor</b><div class="st"><span class="dot" id="mc-dot"></span><span id="mc-st">Conectando al MCP…</span></div></div>
+      <header><div class="av">🤖</div><div><b>${esc(TITLE)}</b><div class="st"><span class="dot" id="mc-dot"></span><span id="mc-st">Conectando al MCP…</span></div></div>
         <button id="mc-x" title="Cerrar">×</button></header>
       <div class="ctx"><span>🌎 <b id="mc-c">País: —</b></span><span>🛒 <b id="mc-k">0 ítems</b></span><span>🏷️ <b id="mc-cp">sin cupón</b></span></div>
       <div id="mc-msgs"></div>
@@ -301,9 +317,10 @@
     $('mc-k').textContent = `${n} ítem${n === 1 ? '' : 's'}`;
     $('mc-cp').textContent = S.coupon || 'sin cupón';
     const chips = !S.country ? ['¿Qué carpas tienen para Chile?', 'Muéstrame botas para México', '¿A qué países envían?']
-      : !S.cart.length ? ['Agrega la primera', 'Todo el catálogo', 'Mejor para Brasil', 'Usa el cupón BIENVENIDO15']
-      : !S.session ? ['Dame el link de pago', '¿Cuánto es en total?', 'Agrega una linterna', 'Mejor envíalo a España']
-      : ['¿Ya se pagó?', 'Mejor envíalo a México', 'Vaciar carrito', 'Ayuda'];
+      : !S.cart.length && !S.last.length ? ['¿Qué carpas tienen?', 'Todo el catálogo', 'Muéstrame botas', '¿A qué países envían?']
+      : !S.cart.length ? ['Agrega la primera', 'Todo el catálogo', S.country === 'BR' ? 'Mejor para Chile' : 'Mejor para Brasil', 'Usa el cupón BIENVENIDO15']
+      : !S.session ? ['Dame el link de pago', '¿Cuánto es en total?', 'Agrega una linterna', S.country === 'ES' ? 'Mejor envíalo a Perú' : 'Mejor envíalo a España']
+      : ['¿Ya se pagó?', `Mejor envíalo a ${S.country === 'MX' ? 'Chile' : 'México'}`, 'Vaciar carrito', 'Ayuda'];
     $('mc-chips').innerHTML = chips.map(c => `<button type="button" data-say="${esc(c)}">${esc(c)}</button>`).join('');
   }
 
@@ -340,13 +357,32 @@
       $('mc-st').textContent = `Conectado a ${init.result.serverInfo.name} · ${S.tools.length} herramientas`;
       pendingTools.push(`<details><summary>🔌 initialize + tools/list · ${S.tools.length} herramientas</summary><pre>${esc(S.tools.map(t => `• ${t.name}: ${t.description.split('\n')[0]}`).join('\n'))}</pre></details>`);
       const guess = { 'America/Santiago': 'CL', 'America/Mexico_City': 'MX', 'America/Sao_Paulo': 'BR', 'America/Bogota': 'CO', 'America/Lima': 'PE', 'Europe/Madrid': 'ES', 'Europe/London': 'GB' }[Intl.DateTimeFormat().resolvedOptions().timeZone];
-      say(`¡Hola! 👋 Soy el asistente de compras de <b>Andes Outdoor</b>. Te ayudo a encontrar productos, te doy el <b>precio final en tu país</b> (con aranceles e impuestos incluidos) y te genero un link de pago seguro.
-        ${guess ? `<div class="mc-hint">¿Compras desde ${NAMES[guess]}? Dímelo y te muestro los precios en su moneda.</div>` : ''}`);
+      say(`¡Hola! 👋 Soy el asistente de compras de <b>${BRAND}</b>. Te ayudo a encontrar productos, te doy el <b>precio final en tu país</b> (con aranceles e impuestos incluidos) y te genero un link de pago seguro.
+        ${S.country ? `<div class="mc-hint">Te muestro precios para <b>${NAMES[S.country]}</b>. Si envías a otro país, solo dímelo.</div>` : guess ? `<div class="mc-hint">¿Compras desde ${NAMES[guess]}? Dímelo y te muestro los precios en su moneda.</div>` : ''}`);
     } catch (e) {
       connected = false;
       $('mc-st').textContent = 'Sin conexión con el MCP';
       say(`⚠️ No pude conectarme al servidor MCP en ${MCP_URL}. ¿Están levantados los contenedores? (${esc(e.message)})`);
     }
   };
+  // API para la página anfitriona (ej. la tienda MoR sincroniza su selector de país).
+  window.MorChat = {
+    open: () => $('mc-fab').click(),
+    async setCountry(code) {
+      if (!NAMES[code] || code === S.country || (S.session && S.session.status === 'open')) return;
+      S.country = code; S.currency = null; refreshCtx();
+      if (!connected || busy || (!S.cart.length && !S.last.length)) return;
+      busy = true;
+      try {
+        if (S.cart.length) await quote(`🌎 Cambiaste el envío a <b>${NAMES[code]}</b>. Recalculé tu carrito:`);
+        else {
+          const r = await callTool('search_catalog', { country: code, query: S.query, coupon: S.coupon });
+          S.currency = r.currency; S.last = r.products;
+          showProducts(r, `🌎 Cambiaste el envío a <b>${NAMES[code]}</b>. Estos son los nuevos precios:`);
+        }
+      } catch (e) { say(`⚠️ ${esc(e.message)}`); } finally { busy = false; }
+    },
+  };
+  if (NAMES[CFG.country]) S.country = CFG.country;
   refreshCtx();
 })();

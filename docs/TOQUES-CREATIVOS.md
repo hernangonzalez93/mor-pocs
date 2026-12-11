@@ -34,7 +34,7 @@ sea más claro y agradable para el comprador, y configurar sea más fácil para 
 - **Sugerencia de país**: aparece un aviso del tipo "¿Compras desde México? Ver total en MXN".
 - **Galería de temas**: el panel del merchant ofrece 6 temas que se aplican con un clic y tienen vista previa, incluido uno
   oscuro ("Noche").
-- **Asistente de compras por chat (MCP)**: en la tienda demo, un chat busca productos, da el
+- **Asistente de compras por chat (MCP)**: en la tienda del MoR y en la del merchant, un chat busca productos, da el
   precio final del país, aplica cupones, genera el link de pago, cambia el país del mismo link
   y avisa cuando el pago se aprueba. Cada respuesta muestra (🔧) la llamada MCP real que hizo.
 - **Celebración al pagar**: al completar el pago aparece confeti con los colores del merchant y un recibo detallado que se puede imprimir.
@@ -47,7 +47,7 @@ Con los contenedores levantados (`docker compose up -d --build`):
 |---|---|
 | "¿Por qué este precio?", precios atractivos, historial, precios en vivo, país automático | http://localhost:7002/store (botón 📊 en cada producto) |
 | Simulador | http://localhost:7002/admin → pestaña 🔮 Simulador |
-| Chat asistente con MCP | http://localhost:7004 → botón 🤖 "Compra con un asistente IA" |
+| Chat asistente con MCP | http://localhost:7002/store (abajo a la izquierda) y http://localhost:7004 (abajo a la derecha) → botón 🤖 "Compra con un asistente IA" |
 | Galería de temas | http://localhost:7003/admin (clave `sk_test_andes`) → Apariencia |
 | Tarjeta animada, progreso, entrega, USD, confeti y recibo | Agrega productos en la tienda y pulsa pagar (tarjeta de prueba `4242 4242 4242 4242`) |
 | Precios en vivo | Cambia un precio en http://localhost:7001 con la tienda abierta. Si no está marcado "Avisar al MoR por webhook", el cambio llega en el siguiente sondeo (hasta ~30 s) |

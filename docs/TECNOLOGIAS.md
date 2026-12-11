@@ -30,7 +30,7 @@ El único servicio externo opcional son los tipos de cambio reales, que provee o
 | `pricing` | 7002 | `services/pricing` | **POC 1**: el motor de precios, el backoffice y la tienda MoR. |
 | `checkout` | 7003 | `services/checkout` | **POC 2**: la API de checkout, la página de pago, el SDK JS y el panel del merchant. |
 | `demo-store` | 7004 | `services/demo-store` | Tienda del merchant que integra el checkout (widget, iframe o redirect) y el chat asistente que usa el MCP. |
-| `checkout-mcp` | 7005 | `services/checkout-mcp` | Servidor MCP para agentes de IA. |
+| `checkout-mcp` | 7005 | `services/checkout-mcp` | Servidor MCP para agentes de IA. También sirve el widget de chat (`/chat.js`) que usan ambas tiendas. |
 | `db` | 7432 | `infra/postgres` | PostgreSQL con las bases `pricing` y `checkout`. |
 
 Se usan los puertos 7001 a 7005 para no chocar con otros proyectos habituales (3000, 5173, 5432, 8080…).

@@ -244,9 +244,32 @@ Ejemplo de conversación: *"Busca una carpa para Chile, ¿cuánto cuesta con tod
 Créame el link de pago"*. El agente usa `search_catalog`, luego `quote_cart` y por último `create_checkout`, y responde
 con el `payment_link`. El pago lo hace siempre la persona, en la página segura del MoR.
 
-**Chat de ejemplo en la tienda demo.** En http://localhost:7004, el botón flotante
-**"🤖 Compra con un asistente IA"** abre un chat que usa este MCP desde el navegador.
-El código está en `services/demo-store/mcp-chat.js`.
+**Chat asistente (widget del MCP).** El propio servidor MCP publica un chat listo para incrustar
+en cualquier web con una línea. Está en `services/checkout-mcp/app/static/chat.js` y se sirve en
+`http://localhost:7005/chat.js`. Hoy está instalado en dos lugares:
+
+| Dónde | Marca | Posición |
+|---|---|---|
+| Tienda del MoR, http://localhost:7002/store | "Asistente MoR Store", colores índigo | Izquierda, para no tapar los avisos de la tienda |
+| Tienda del merchant, http://localhost:7004 | "Asistente Andes Outdoor", colores verdes | Derecha |
+
+Se instala así; cada web elige su nombre, colores y posición:
+
+```html
+<script src="http://localhost:7005/chat.js"
+        data-brand="MoR Store" data-title="Asistente MoR Store"
+        data-color="#4f46e5" data-color2="#0ea5e9"
+        data-position="left"
+        data-country="CL"
+        data-subtitle="te ayudo a elegir y pagar"></script>
+```
+
+Todos los atributos son opcionales: `data-country` es el país inicial y `data-subtitle` el texto bajo el botón.
+
+La página también puede controlarlo con `MorChat.open()` y `MorChat.setCountry('MX')`. La tienda del MoR
+usa `setCountry` para que el chat siga a su selector "Enviar a". Si el comprador cambia de país en la tienda
+con el chat abierto, el asistente recalcula solo los productos o el carrito que estaba mostrando.
+Si ya entregó un link de pago, no lo cambia sin que se lo pidan.
 
 - **Qué es real:** las herramientas. Al abrirse, el chat hace el saludo del protocolo (`initialize` y
   `tools/list`, igual que Claude) y cada respuesta sale de un `tools/call` real.
@@ -260,7 +283,7 @@ El código está en `services/demo-store/mcp-chat.js`.
   `get_checkout_status` cada 4 s en silencio y avisa en el chat cuando el pago se aprueba.
 
 Para que un navegador pueda llamar al MCP, el servidor habilita CORS solo para los orígenes de
-`MCP_ALLOWED_ORIGINS` (en la demo, `http://localhost:7004`). Los clientes de escritorio, como Claude Code,
+`MCP_ALLOWED_ORIGINS` (en la demo, `http://localhost:7002` y `http://localhost:7004`). Los clientes de escritorio, como Claude Code,
 no lo necesitan.
 
 ### 1.8 Confirmar la orden en tu servidor (webhook)

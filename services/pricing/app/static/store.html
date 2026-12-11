@@ -78,6 +78,9 @@
 </main>
 <div id="modal"></div>
 <script src="/static/common.js"></script>
+<!-- Asistente de compras: el mismo widget de chat MCP que usa la tienda del merchant, con la marca del MoR. -->
+<script src="http://localhost:7005/chat.js" data-brand="MoR Store" data-title="Asistente MoR Store"
+        data-color="#4f46e5" data-color2="#0ea5e9" data-position="left"></script>
 <script>
 const state = { country: localStorage.getItem('mor-country'), coupon: '', cart: {}, catalog: null, config: null, countries: [], trends: {}, prev: {} };
 const TZ = { 'America/Santiago': 'CL', 'America/Mexico_City': 'MX', 'America/Monterrey': 'MX', 'America/Sao_Paulo': 'BR',
@@ -109,7 +112,8 @@ async function init() {
   }
   if (!countries.some(c => c.code === state.country)) state.country = countries[0]?.code;
   sel.value = state.country;
-  sel.onchange = () => { state.country = sel.value; state.prev = {}; localStorage.setItem('mor-country', sel.value); $('#detect').innerHTML = ''; refresh(); };
+  window.MorChat?.setCountry(state.country); // el asistente usa el mismo país que la tienda
+  sel.onchange = () => { state.country = sel.value; state.prev = {}; localStorage.setItem('mor-country', sel.value); $('#detect').innerHTML = ''; window.MorChat?.setCountry(sel.value); refresh(); };
   $('#apply').onclick = () => { state.coupon = $('#coupon').value.trim(); state.prev = {}; refresh(); };
   $('#pay').onclick = pay;
   await refresh();
