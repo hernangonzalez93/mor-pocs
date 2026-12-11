@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkout</title>
+<style>
+  :root { --p: #4f46e5; --bg: #fff; --tx: #0f172a; --r: 10px; --font: Inter, system-ui, sans-serif; --bad: #dc2626; --good: #16a34a;
+    --muted: color-mix(in srgb, var(--tx) 55%, var(--bg)); --line: color-mix(in srgb, var(--tx) 14%, var(--bg));
+    --field: color-mix(in srgb, var(--bg) 96%, var(--tx)); --soft: color-mix(in srgb, var(--p) 10%, var(--bg)); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); background: color-mix(in srgb, var(--bg) 93%, var(--tx)); color: var(--tx); font-size: 14px; }
+  body.embed { background: transparent; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 24px; }
+  body.embed .wrap { padding: 0; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  header img { height: 32px; }
+  header .name { font-weight: 700; font-size: 18px; }
+  header .secure { margin-left: auto; color: var(--muted); font-size: 12px; }
+  body.embed header { display: none; }
+  .progress { height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; margin-bottom: 16px; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--p); transition: width .35s ease; }
+  .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; align-items: start; }
+  .one_column .grid { grid-template-columns: 1fr; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } .summary { order: -1; } }
+  .panel { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; }
+  .summary { position: sticky; top: 12px; }
+  h2 { font-size: 15px; margin: 20px 0 10px; display: flex; align-items: center; gap: 8px; } h2:first-child { margin-top: 0; }
+  h2 .n { width: 22px; height: 22px; border-radius: 50%; background: var(--soft); color: var(--p); display: grid; place-items: center; font-size: 12px; }
+  h2 .n.ok { background: var(--p); color: #fff; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .full { grid-column: 1 / -1; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select { font: inherit; color: var(--tx); padding: 10px; border: 1px solid var(--line); border-radius: calc(var(--r) * .7); background: var(--field); width: 100%; transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus { outline: none; border-color: var(--p); box-shadow: 0 0 0 3px color-mix(in srgb, var(--p) 22%, transparent); }
+  .err { color: var(--bad); font-size: 12px; }
+  .invalid input, .invalid select { border-color: var(--bad); animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .phone { display: flex; gap: 6px; } .phone span { padding: 10px; background: var(--soft); border-radius: calc(var(--r) * .7); color: var(--tx); }
+  .methods { display: grid; gap: 8px; }
+  .method { display: flex; flex-direction: row; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; color: var(--tx); font-size: 14px; transition: border-color .15s, background .15s; }
+  .method:hover { background: var(--soft); }
+  .method.sel { border-color: var(--p); box-shadow: 0 0 0 1px var(--p); background: var(--soft); }
+  .method input { width: auto; accent-color: var(--p); }
+  .method .ic { font-size: 20px; width: 26px; text-align: center; }
+  .method small { display: block; color: var(--muted); }
+  .cardbox { padding: 12px 2px 4px; }
+  .cc { perspective: 900px; width: 300px; max-width: 100%; height: 178px; margin: 0 auto 14px; }
+  .cc-in { position: relative; width: 100%; height: 100%; transition: transform .6s; transform-style: preserve-3d; }
+  .cc.flip .cc-in { transform: rotateY(180deg); }
+  .cc-face { position: absolute; inset: 0; border-radius: 14px; padding: 18px; color: #fff; backface-visibility: hidden; box-shadow: 0 12px 30px rgba(0,0,0,.25);
+    background: linear-gradient(135deg, #334155, #0f172a); font-family: ui-monospace, Consolas, monospace; overflow: hidden; transition: background .4s; }
+  .cc-face::after { content: ''; position: absolute; width: 220px; height: 220px; border-radius: 50%; background: rgba(255,255,255,.08); right: -60px; top: -90px; }
+  .cc[data-brand=visa] .cc-face { background: linear-gradient(135deg, #1e3a8a, #2563eb 60%, #0ea5e9); }
+  .cc[data-brand=mastercard] .cc-face { background: linear-gradient(135deg, #7c2d12, #ea580c 60%, #f59e0b); }
+  .cc[data-brand=amex] .cc-face { background: linear-gradient(135deg, #065f46, #10b981 60%, #5eead4); }
+  .cc-back { transform: rotateY(180deg); padding: 0; }
+  .cc-back .stripe { height: 40px; background: #0b0b0b; margin-top: 22px; }
+  .cc-back .cvc { margin: 16px 18px; background: #f8fafc; color: #0f172a; text-align: right; padding: 8px 10px; border-radius: 6px; font-weight: 700; }
+  .chip { width: 40px; height: 30px; border-radius: 6px; background: linear-gradient(135deg, #fde68a, #d97706); margin-bottom: 18px; }
+  .cc-num { font-size: 19px; letter-spacing: 2px; margin-bottom: 18px; white-space: nowrap; }
+  .cc-row { display: flex; justify-content: space-between; font-size: 11px; text-transform: uppercase; opacity: .9; }
+  .cc-row b { display: block; font-size: 13px; font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cc-brand { position: absolute; right: 18px; top: 16px; font-weight: 800; font-style: italic; font-size: 18px; font-family: var(--font); }
+  .card-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+  .card-fields .full { grid-column: 1 / -1; }
+  button.pay { width: 100%; margin-top: 16px; padding: 14px; font: inherit; font-weight: 700; font-size: 16px; border: none; border-radius: var(--r); background: var(--p); color: #fff; cursor: pointer; transition: transform .1s, filter .15s; }
+  button.pay:hover { filter: brightness(1.08); } button.pay:active { transform: scale(.99); }
+  button.pay:disabled { opacity: .6; cursor: default; }
+  .btn { font: inherit; padding: 8px 12px; border: 1px solid var(--line); border-radius: calc(var(--r) * .7); background: var(--bg); color: var(--tx); cursor: pointer; }
+  button.link { background: none; border: none; color: var(--p); cursor: pointer; padding: 0; font: inherit; }
+  .line { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
+  .tot { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+  .tot .line { padding: 3px 0; color: var(--muted); }
+  .grand { font-size: 20px; font-weight: 700; color: var(--tx) !important; }
+  .approx { text-align: right; font-size: 12px; color: var(--muted); }
+  .notice { padding: 10px 12px; border-radius: var(--r); margin-bottom: 12px; background: var(--soft); color: var(--tx); display: flex; gap: 10px; align-items: center; animation: slide .3s ease; }
+  @keyframes slide { from { transform: translateY(-6px); opacity: 0; } }
+  .notice.bad { background: color-mix(in srgb, var(--bad) 12%, var(--bg)); color: var(--bad); }
+  .notice.warn { background: color-mix(in srgb, #f59e0b 16%, var(--bg)); }
+  .notice .grow { flex: 1; }
+  .tag { display: inline-block; font-size: 11px; background: color-mix(in srgb, var(--good) 14%, var(--bg)); color: var(--good); border-radius: 99px; padding: 1px 7px; margin-top: 2px; }
+  .coupon { display: flex; gap: 6px; margin-top: 10px; }
+  .perks { margin-top: 14px; display: grid; gap: 8px; }
+  .perk { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: var(--r); background: var(--soft); font-size: 12px; }
+  .perk b { display: block; font-size: 13px; color: var(--tx); }
+  .perk span { color: var(--muted); }
+  .done { text-align: center; padding: 34px 20px; }
+  .done .big { font-size: 54px; animation: popin .5s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes popin { from { transform: scale(0); } }
+  .receipt { max-width: 420px; margin: 18px auto 0; text-align: left; border: 1px dashed var(--line); border-radius: var(--r); padding: 14px; }
+  .qr { font-family: monospace; word-break: break-all; background: var(--field); padding: 10px; border-radius: 8px; font-size: 12px; }
+  .test-hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 99; }
+  @media print { body { background: #fff; } .noprint, header, canvas { display: none !important; } .panel { border: none; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="root"><p>Cargando checkout…</p></div>
+<script>
+const params = new URLSearchParams(location.search);
+const EMBED = params.has('embed');
+const SID = location.pathname.split('/').pop();
+if (EMBED) document.body.classList.add('embed');
+let S = null, busy = false;
+const form = {};
+const TZ = { 'America/Santiago': 'CL', 'America/Mexico_City': 'MX', 'America/Sao_Paulo': 'BR', 'America/Bogota': 'CO', 'America/Lima': 'PE',
+  'Europe/Madrid': 'ES', 'Europe/London': 'GB', 'America/New_York': 'US', 'America/Chicago': 'US', 'America/Los_Angeles': 'US' };
+
+const ZERO_DEC = new Set(['CLP', 'COP', 'JPY', 'KRW', 'PYG']);
+const fmt = (v, c) => { const d = ZERO_DEC.has(c) ? 0 : 2; try { return new Intl.NumberFormat('es', { style: 'currency', currency: c, minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(v)); } catch { return c + ' ' + v; } };
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const day = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' });
+
+function post(type, data = {}) { if (window.parent !== window) window.parent.postMessage({ source: 'mor-checkout', type, sessionId: SID, ...data }, '*'); }
+new ResizeObserver(() => post('resize', { height: document.documentElement.scrollHeight })).observe(document.body);
+
+async function call(path, method = 'GET', body) {
+  const r = await fetch('/api/v1' + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+}
+
+function applyTheme(t) {
+  const st = document.documentElement.style;
+  st.setProperty('--p', t.primary_color); st.setProperty('--bg', t.background_color); st.setProperty('--tx', t.text_color);
+  st.setProperty('--r', (t.border_radius ?? 10) + 'px'); st.setProperty('--font', t.font_family);
+  document.body.classList.toggle('one_column', t.layout === 'one_column' || EMBED);
+  document.title = 'Checkout · ' + (t.display_name || '');
+}
+
+async function load() {
+  const r = await call('/sessions/' + SID);
+  if (!r.ok) { document.getElementById('root').innerHTML = `<div class="panel notice bad">${esc(r.data.detail || 'Sesión no encontrada')}</div>`; post('error', { message: r.data.detail }); return; }
+  S = r.data;
+  Object.assign(form, { email: S.customer.email || '', phone: S.customer.phone || '', tax_id: S.customer.tax_id || '' }, S.shipping_address);
+  render(suggestion()); post('ready', { status: S.status, total: S.total, currency: S.currency, country: S.country });
+}
+
+/* Sugerencia de país según la zona horaria / idioma del navegador */
+function suggestion() {
+  if (sessionStorage.getItem('mor-sugg-' + SID)) return null;
+  const guess = TZ[Intl.DateTimeFormat().resolvedOptions().timeZone] || (navigator.language.split('-')[1] || '').toUpperCase();
+  const c = S.countries.find(x => x.code === guess);
+  if (!c || c.code === S.country) return null;
+  return { html: `<span>📍</span><span class="grow">¿Compras desde <strong>${c.flag} ${esc(c.name)}</strong>? Te mostramos el total en ${c.currency}, con impuestos locales y medios de pago de allá.</span>
+    <button class="btn" onclick="sessionStorage.setItem('mor-sugg-${SID}',1);patch({country:'${c.code}'})">Cambiar</button>
+    <button class="link" onclick="sessionStorage.setItem('mor-sugg-${SID}',1);this.parentNode.remove()">No</button>` };
+}
+
+function capture() { document.querySelectorAll('[data-f]').forEach(el => { form[el.dataset.f] = el.value; }); }
+
+function render(notice) {
+  applyTheme(S.theme);
+  const t = S.theme, root = document.getElementById('root');
+  if (S.status === 'completed') return renderDone();
+  if (S.status === 'pending_payment') return renderPending();
+  if (S.status !== 'open') { root.innerHTML = `<div class="panel notice bad">Esta sesión está ${esc(S.status)}.</div>`; return; }
+  const f = S.form;
+  root.innerHTML = `
+  <header>${t.logo_url ? `<img src="${esc(t.logo_url)}" alt="">` : ''}<span class="name">${esc(t.display_name || S.merchant.name)}</span>
+    <span class="secure">🔒 Pago seguro · Merchant of Record</span></header>
+  <div class="progress"><i id="prog"></i></div>
+  ${notice ? `<div class="notice ${notice.cls || ''}">${notice.html}</div>` : ''}
+  <div class="grid">
+    <div class="panel">
+      <h2><span class="n" data-step="contact">1</span>Contacto</h2>
+      <div class="fields">
+        ${field('email', 'Email', { type: 'email', placeholder: 'tu@email.com' })}
+        <label data-wrap="phone">Teléfono${f.phone.required ? '' : ' (opcional)'}<div class="phone"><span>${esc(f.phone.prefix)}</span>
+          <input data-f="phone" type="tel" inputmode="tel" value="${esc(form.phone)}" placeholder="${esc(f.phone.placeholder)}"></div><span class="err" data-err="phone"></span></label>
+        ${f.tax_id ? field('tax_id', f.tax_id.label, { full: true, help: f.tax_id.help, required: f.tax_id.required }) : ''}
+      </div>
+      <h2><span class="n" data-step="ship">2</span>${f.shipping_fields.length ? 'Envío' : 'País de facturación'}</h2>
+      <div class="fields">
+        <label class="full">País / región
+          <select id="country">${S.countries.map(c => `<option value="${c.code}" ${c.code === S.country ? 'selected' : ''}>${c.flag} ${esc(c.name)} (${c.currency})</option>`).join('')}</select></label>
+        ${f.shipping_fields.map(sf => field(sf.name, sf.label, { full: ['full_name', 'line1', 'line2'].includes(sf.name), options: sf.options, placeholder: sf.placeholder, required: sf.required })).join('')}
+      </div>
+      <h2><span class="n" data-step="pay">3</span>Método de pago</h2>
+      <div class="methods">${S.payment_methods.map(m => `
+        <label class="method ${S.payment_method === m.code ? 'sel' : ''}"><input type="radio" name="pm" value="${m.code}" ${S.payment_method === m.code ? 'checked' : ''}>
+          <span class="ic">${m.icon || '💠'}</span><span>${esc(m.name)}<small>${esc(m.description)}</small></span></label>
+        ${S.payment_method === m.code && m.kind === 'card' ? cardFields() : ''}`).join('') || '<p class="err">No hay métodos de pago disponibles para este país.</p>'}
+      </div><span class="err" data-err="payment_method"></span>
+      <button class="pay" id="pay" ${S.payment_methods.length ? '' : 'disabled'}>${esc(t.button_label || 'Pagar')} ${fmt(S.total, S.currency)}</button>
+      ${S.urls.cancel && !EMBED ? `<p style="text-align:center"><a href="${esc(S.urls.cancel)}" style="color:var(--muted)">← Volver a la tienda</a></p>` : ''}
+    </div>
+    <div class="panel summary">${summary()}</div>
+  </div>`;
+  bind(); progress();
+}
+
+function field(name, label, o = {}) {
+  const val = form[name] ?? '';
+  const input = o.options
+    ? `<select data-f="${name}"><option value="">Selecciona…</option>${o.options.map(x => `<option ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+    : `<input data-f="${name}" type="${o.type || 'text'}" value="${esc(val)}" placeholder="${esc(o.placeholder || '')}">`;
+  return `<label class="${o.full ? 'full' : ''}" data-wrap="${name}">${esc(label)}${o.required === false ? ' (opcional)' : ''}${input}
+    ${o.help ? `<span style="font-size:11px">${esc(o.help)}</span>` : ''}<span class="err" data-err="${name}"></span></label>`;
+}
+
+/* ---------- tarjeta animada ---------- */
+function cardFields() {
+  return `<div class="cardbox">
+    <div class="cc" id="cc"><div class="cc-in">
+      <div class="cc-face"><span class="cc-brand" id="ccBrand"></span><div class="chip"></div>
+        <div class="cc-num" id="ccNum">•••• •••• •••• ••••</div>
+        <div class="cc-row"><div>Titular<b id="ccName">TU NOMBRE</b></div><div>Vence<b id="ccExp">MM/AA</b></div></div></div>
+      <div class="cc-face cc-back"><div class="stripe"></div><div class="cvc" id="ccCvc">•••</div></div>
+    </div></div>
+    <div class="card-fields">
+      <label class="full" data-wrap="card_number">Número de tarjeta<input data-f="card_number" id="inNum" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242" value="${esc(form.card_number || '')}"><span class="err" data-err="card_number"></span></label>
+      <label data-wrap="holder">Titular<input data-f="holder" id="inName" autocomplete="cc-name" value="${esc(form.holder || '')}"><span class="err" data-err="holder"></span></label>
+      <label data-wrap="expiry">Vence<input data-f="expiry" id="inExp" placeholder="MM/AA" inputmode="numeric" autocomplete="cc-exp" value="${esc(form.expiry || '')}"><span class="err" data-err="expiry"></span></label>
+      <label data-wrap="cvc">CVC<input data-f="cvc" id="inCvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value="${esc(form.cvc || '')}"><span class="err" data-err="cvc"></span></label>
+    </div>
+    <div class="test-hint">Modo prueba · aprobada 4242 4242 4242 4242 · rechazada 4000 0000 0000 0002</div></div>`;
+}
+function brandOf(n) { return /^4/.test(n) ? 'visa' : /^(5[1-5]|2[2-7])/.test(n) ? 'mastercard' : /^3[47]/.test(n) ? 'amex' : ''; }
+function bindCard() {
+  const num = document.getElementById('inNum'); if (!num) return;
+  const cc = document.getElementById('cc'), name = document.getElementById('inName'), exp = document.getElementById('inExp'), cvc = document.getElementById('inCvc');
+  const paint = () => {
+    const d = num.value.replace(/\D/g, ''), brand = brandOf(d);
+    cc.dataset.brand = brand;
+    document.getElementById('ccBrand').textContent = { visa: 'VISA', mastercard: 'mastercard', amex: 'AMEX' }[brand] || '';
+    const masked = (d + '•'.repeat(Math.max(0, 16 - d.length))).slice(0, Math.max(16, d.length));
+    document.getElementById('ccNum').textContent = brand === 'amex' ? masked.replace(/^(.{4})(.{6})(.*)$/, '$1 $2 $3') : masked.replace(/(.{4})(?=.)/g, '$1 ');
+    document.getElementById('ccName').textContent = name.value.toUpperCase() || 'TU NOMBRE';
+    document.getElementById('ccExp').textContent = exp.value || 'MM/AA';
+    document.getElementById('ccCvc').textContent = cvc.value || '•••';
+  };
+  num.oninput = () => { const d = num.value.replace(/\D/g, '').slice(0, 19); num.value = brandOf(d) === 'amex' ? d.replace(/^(\d{4})(\d{0,6})(\d{0,5}).*/, (m, a, b, c) => [a, b, c].filter(Boolean).join(' ')) : d.replace(/(\d{4})(?=\d)/g, '$1 '); paint(); progress(); };
+  exp.oninput = e => { let d = exp.value.replace(/\D/g, '').slice(0, 4); if (d.length >= 3 || (d.length === 2 && e.inputType !== 'deleteContentBackward')) d = d.slice(0, 2) + '/' + d.slice(2); exp.value = d; paint(); };
+  cvc.oninput = () => { cvc.value = cvc.value.replace(/\D/g, '').slice(0, 4); cc.classList.add('flip'); paint(); };
+  name.oninput = paint;
+  [num, name, exp].forEach(el => el.addEventListener('input', () => cc.classList.remove('flip')));
+  cvc.onfocus = () => cc.classList.add('flip'); cvc.onblur = () => cc.classList.remove('flip');
+  paint();
+}
+
+/* ---------- resumen, garantía y entrega ---------- */
+function summary() {
+  const t = S.totals || {}, c = S.currency, d = S.delivery;
+  return `<h2>Resumen</h2>
+    ${S.lines.map(l => `<div class="line"><span>${esc(l.name)} × ${l.quantity}${l.promotions.map(p => `<br><span class="tag">${esc(p)}</span>`).join('')}</span><strong>${fmt(l.total, c)}</strong></div>`).join('')}
+    <div class="tot">
+      <div class="line"><span>Productos</span><span>${fmt(t.goods, c)}</span></div>
+      <div class="line"><span>Aranceles</span><span>${fmt(t.duty, c)}</span></div>
+      <div class="line"><span>${esc(S.tax_name || 'Impuestos')}</span><span>${fmt(t.tax, c)}</span></div>
+      <div class="line"><span>Fees de servicio</span><span>${fmt(t.fees, c)}</span></div>
+      ${Number(t.rounding) > 0 ? `<div class="line"><span>Ajuste de precio</span><span>${fmt(t.rounding, c)}</span></div>` : ''}
+      ${Number(t.savings) > 0 ? `<div class="line" style="color:var(--good)"><span>Ahorras</span><span>−${fmt(t.savings, c)}</span></div>` : ''}
+      <div class="line grand"><span>Total</span><span>${fmt(S.total, c)}</span></div>
+      ${S.approx ? `<div class="approx">≈ US$ ${Number(S.approx.amount).toFixed(2)} (referencial)</div>` : ''}
+    </div>
+    <div class="coupon"><input id="coupon" placeholder="Código de descuento" value="${esc(S.coupon?.code || '')}"><button class="btn" id="applyCoupon">Aplicar</button></div>
+    ${S.coupon ? `<div class="err" style="color:${S.coupon.status === 'valid' ? 'var(--good)' : 'var(--bad)'}">${{ valid: '✓ Cupón aplicado', invalid: 'Cupón no válido', not_applicable: 'El cupón no aplica a estos productos' }[S.coupon.status] || ''}</div>` : ''}
+    <div class="perks">
+      <div class="perk">🛡️<div><b>Garantía sin sorpresas</b><span>Aranceles e impuestos ya pagados por nosotros. No pagas nada más al recibir.</span></div></div>
+      ${d ? `<div class="perk">📦<div><b>Llega entre el ${day(d.from)} y el ${day(d.to)}</b><span>Envío internacional con seguimiento · ${d.min_days}-${d.max_days} días hábiles</span></div></div>` : ''}
+    </div>`;
+}
+
+function progress() {
+  capture();
+  const f = S?.form; if (!f || !document.getElementById('prog')) return;
+  const contact = /\S+@\S+\.\S+/.test(form.email || '') && (!f.phone.required || (form.phone || '').replace(/\D/g, '').length >= f.phone.min_digits) && (!f.tax_id?.required || form.tax_id);
+  const ship = f.shipping_fields.filter(x => x.required).every(x => (form[x.name] || '').trim());
+  const pay = !!S.payment_method && (S.payment_methods.find(m => m.code === S.payment_method)?.kind !== 'card' || (form.card_number || '').replace(/\D/g, '').length >= 15);
+  const done = [contact, ship, pay];
+  document.getElementById('prog').style.width = (done.filter(Boolean).length / 3 * 100) + '%';
+  ['contact', 'ship', 'pay'].forEach((k, i) => { const el = document.querySelector(`[data-step=${k}]`); el.classList.toggle('ok', done[i]); el.textContent = done[i] ? '✓' : i + 1; });
+}
+
+function bind() {
+  document.getElementById('country').onchange = e => patch({ country: e.target.value });
+  document.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => patch({ payment_method: r.value }));
+  document.getElementById('applyCoupon').onclick = () => patch({ coupon: document.getElementById('coupon').value });
+  document.getElementById('pay').onclick = pay;
+  document.querySelectorAll('[data-f]').forEach(el => el.addEventListener('input', progress));
+  document.querySelectorAll('select[data-f]').forEach(el => el.addEventListener('change', progress));
+  bindCard();
+}
+
+async function patch(body) {
+  if (busy) return; busy = true; capture();
+  if (body.country) { delete form.region; delete form.postal_code; }
+  const prev = { currency: S.currency, total: S.total };
+  const r = await call('/sessions/' + SID, 'PATCH', body);
+  busy = false;
+  if (!r.ok) return render({ cls: 'bad', html: esc(r.data.detail?.message || r.data.detail) });
+  S = r.data;
+  let notice;
+  if (r.data.changes?.country) {
+    const c = S.countries.find(x => x.code === S.country);
+    notice = { html: `<span>🔄</span><span class="grow">Ajustamos todo para <strong>${c?.flag || ''} ${esc(c?.name || S.country)}</strong>: moneda, impuestos, formulario y medios de pago. ${fmt(prev.total, prev.currency)} → <strong>${fmt(S.total, S.currency)}</strong>` +
+      (r.data.changes.payment_method_reset ? '<br>Tu medio de pago anterior no existe en este país; elige otro.' : '') + '</span>' };
+    post('country_changed', { country: S.country, currency: S.currency, total: S.total });
+  }
+  render(notice);
+  post('change', { total: S.total, currency: S.currency, country: S.country });
+}
+
+function showErrors(errors) {
+  document.querySelectorAll('[data-wrap]').forEach(w => w.classList.remove('invalid'));
+  document.querySelectorAll('[data-err]').forEach(e => e.textContent = '');
+  let first;
+  for (const [k, msg] of Object.entries(errors || {})) {
+    const e = document.querySelector(`[data-err="${k}"]`); if (e) e.textContent = msg;
+    const w = document.querySelector(`[data-wrap="${k}"]`); if (w) { w.classList.add('invalid'); first ??= w; }
+  }
+  first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function pay() {
+  if (busy) return; capture();
+  const btn = document.getElementById('pay'); busy = true; btn.disabled = true; btn.textContent = 'Procesando…';
+  const body = {
+    payment_method: S.payment_method, expected_total: String(S.total),
+    customer: { email: form.email, phone: form.phone, tax_id: form.tax_id || null, name: form.full_name || null },
+    shipping_address: Object.fromEntries(['full_name', 'line1', 'line2', 'city', 'region', 'postal_code'].map(k => [k, form[k] || null])),
+    payment_details: { card_number: form.card_number, expiry: form.expiry, cvc: form.cvc, holder: form.holder },
+  };
+  const r = await call(`/sessions/${SID}/confirm`, 'POST', body);
+  busy = false;
+  if (r.status === 422) {
+    btn.disabled = false; btn.textContent = `${S.theme.button_label || 'Pagar'} ${fmt(S.total, S.currency)}`;
+    return showErrors(r.data.detail.errors || { payment_method: r.data.detail.message });
+  }
+  if (r.status === 409 && r.data.detail?.code === 'price_changed') {
+    S = (await call('/sessions/' + SID)).data;
+    return render({ cls: 'warn', html: `<span>⚠️</span><span class="grow">El precio cambió mientras comprabas: ${fmt(r.data.detail.previous_total, S.currency)} → <strong>${fmt(r.data.detail.new_total, S.currency)}</strong>. Revisa y vuelve a confirmar.</span>` });
+  }
+  if (!r.ok && r.status !== 402) return render({ cls: 'bad', html: esc(r.data.detail?.message || r.data.detail || 'Error inesperado') });
+  S = r.data.session;
+  if (r.status === 402) { post('payment_failed', { message: r.data.message }); return render({ cls: 'bad', html: `<span>❌</span><span class="grow">${esc(r.data.message)}. Prueba con otro medio de pago.</span>` }); }
+  render();
+}
+
+/* ---------- éxito: confeti + recibo ---------- */
+function confetti() {
+  const cv = document.createElement('canvas'); cv.id = 'confetti'; document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
+  const colors = [S.theme.primary_color, '#f59e0b', '#ec4899', '#22c55e', '#0ea5e9'];
+  const parts = Array.from({ length: 160 }, () => ({ x: innerWidth / 2, y: innerHeight / 3, vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 4,
+    s: Math.random() * 6 + 4, c: colors[Math.floor(Math.random() * colors.length)], r: Math.random() * 6, vr: (Math.random() - .5) * .3 }));
+  const t0 = performance.now();
+  (function frame(t) {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (const p of parts) { p.vy += .35; p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }
+    if (t - t0 < 3200) requestAnimationFrame(frame); else cv.remove();
+  })(t0);
+}
+
+function renderDone() {
+  const p = S.last_payment, t = S.totals || {}, c = S.currency, d = S.delivery;
+  document.getElementById('root').innerHTML = `<div class="panel done"><div class="big">🎉</div><h2 style="justify-content:center;font-size:20px">¡Pago confirmado!</h2>
+    <p>Gracias${S.shipping_address.full_name ? ', ' + esc(S.shipping_address.full_name.split(' ')[0]) : ''}. Enviamos el comprobante a <strong>${esc(S.customer.email)}</strong>.</p>
+    ${d ? `<p>📦 Tu pedido llega entre el <strong>${day(d.from)}</strong> y el <strong>${day(d.to)}</strong>, sin cargos extra en aduana.</p>` : ''}
+    <div class="receipt">
+      <div class="line"><strong>Recibo</strong><span style="color:var(--muted)">${new Date().toLocaleString('es')}</span></div>
+      ${S.lines.map(l => `<div class="line"><span>${esc(l.name)} × ${l.quantity}</span><span>${fmt(l.total, c)}</span></div>`).join('')}
+      <div class="tot">
+        <div class="line"><span>Aranceles</span><span>${fmt(t.duty, c)}</span></div>
+        <div class="line"><span>${esc(S.tax_name || 'Impuestos')}</span><span>${fmt(t.tax, c)}</span></div>
+        <div class="line grand"><span>Total pagado</span><span>${fmt(S.total, c)}</span></div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px">${esc(p?.method)} ${p?.details?.last4 ? '•••• ' + esc(p.details.last4) : ''} · Ref. ${esc(S.id)}</div>
+    </div>
+    <p class="noprint" style="margin-top:16px"><button class="btn" onclick="print()">🧾 Imprimir recibo</button></p>
+    ${S.urls.success && !EMBED ? `<p class="noprint"><a href="#" id="back" style="color:var(--p)">Volver a la tienda →</a></p>` : ''}</div>`;
+  confetti();
+  post('completed', { status: 'completed', total: S.total, currency: S.currency, paymentId: p?.id });
+  const back = document.getElementById('back');
+  if (back) back.onclick = e => { e.preventDefault(); const u = new URL(S.urls.success); u.searchParams.set('session_id', S.id); location.href = u; };
+}
+
+function renderPending() {
+  const p = S.last_payment, a = p?.details?.next_action || {};
+  const body = a.type === 'qr' ? `<p>${esc(a.instructions)}</p><div class="qr">${esc(a.payload)}</div>`
+    : a.type === 'bank_transfer' ? `<p>${esc(a.instructions)}</p><p>CLABE <strong>${esc(a.clabe)}</strong> · Referencia <strong>${esc(a.reference)}</strong></p>`
+    : `<p>${esc(a.instructions)}</p><p style="font-size:22px;letter-spacing:2px"><strong>${esc(a.reference)}</strong></p>`;
+  document.getElementById('root').innerHTML = `<div class="panel done"><div class="big">⏳</div><h2 style="justify-content:center">Esperando tu pago</h2>
+    <p><strong>${fmt(S.total, S.currency)}</strong> con ${esc(p?.method)}</p>${body}
+    <p><button class="link" id="sim">[Demo] Simular que el pago fue recibido</button></p></div>`;
+  post('pending', { paymentId: p?.id, next_action: a });
+  document.getElementById('sim').onclick = async () => {
+    const r = await fetch(`/api/v1/payments/${p.id}/simulate-complete`, { method: 'POST' });
+    S = await r.json(); render();
+  };
+}
+
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+name: mor-pocs
+
+# Merchant of Record - POC 1 (Pricing) + POC 2 (Checkout)
+# Puertos elegidos en el rango 7000 para no chocar con otros proyectos locales.
+
+x-python-env: &pyenv
+  PYTHONUNBUFFERED: "1"
+  TZ: UTC
+
+x-healthcheck: &http-health
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+  interval: 5s
+  timeout: 4s
+  retries: 30
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: mor-db
+    environment:
+      POSTGRES_USER: mor
+      POSTGRES_PASSWORD: mor
+      POSTGRES_DB: mor
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - mor-dbdata:/var/lib/postgresql/data
+    ports: ["7432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mor -d mor"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Simula la web del merchant: catálogo (HTML con JSON-LD + feed JSON),
+  # panel para cambiar precios y receptor de órdenes (webhook).
+  merchant-mock:
+    build: ./services/merchant-mock
+    container_name: mor-merchant-mock
+    environment:
+      <<: *pyenv
+      PUBLIC_URL: http://localhost:7001
+      PRICING_WEBHOOK_URL: http://pricing:8000/api/webhooks/catalog/andes-outdoor
+      PRICING_WEBHOOK_SECRET: whsec_catalog_andes
+      ORDERS_WEBHOOK_SECRET: whsec_orders_andes
+    ports: ["7001:8000"]
+    healthcheck: *http-health
+
+  # POC 1 - Pricing: países, impuestos, FX, promociones, tracking de catálogo, auditoría.
+  pricing:
+    build: ./services/pricing
+    container_name: mor-pricing
+    depends_on:
+      db: { condition: service_healthy }
+      merchant-mock: { condition: service_started }
+    environment:
+      <<: *pyenv
+      DATABASE_URL: postgresql+psycopg://mor:mor@db:5432/pricing
+      MERCHANT_CATALOG_URL: http://merchant-mock:8000/
+      FX_PROVIDER: static            # static | open_er_api (tasas reales, requiere internet)
+      FX_REFRESH_MINUTES: "60"
+      SCHEDULER_TICK_SECONDS: "5"
+      CHECKOUT_PUBLIC_URL: http://localhost:7003
+      STORE_PUBLISHABLE_KEY: pk_test_andes
+    ports: ["7002:8000"]
+    healthcheck: *http-health
+
+  # POC 2 - Checkout: sesiones, formularios por país, métodos de pago, hosted/iframe/widget/API.
+  checkout:
+    build: ./services/checkout
+    container_name: mor-checkout
+    depends_on:
+      db: { condition: service_healthy }
+      pricing: { condition: service_healthy }
+    environment:
+      <<: *pyenv
+      DATABASE_URL: postgresql+psycopg://mor:mor@db:5432/checkout
+      PRICING_URL: http://pricing:8000
+      PUBLIC_URL: http://localhost:7003
+      MERCHANT_WEBHOOK_URL: http://merchant-mock:8000/webhooks/mor
+    ports: ["7003:8000"]
+    healthcheck: *http-health
+
+  # POC 2 - Integración MCP: expone el checkout como herramientas para agentes de IA.
+  checkout-mcp:
+    build: ./services/checkout-mcp
+    container_name: mor-checkout-mcp
+    depends_on:
+      checkout: { condition: service_healthy }
+    environment:
+      <<: *pyenv
+      CHECKOUT_URL: http://checkout:8000
+      PRICING_URL: http://pricing:8000
+      CHECKOUT_SECRET_KEY: sk_test_andes
+      MERCHANT_ID: andes-outdoor
+    ports: ["7005:8000"]
+
+  # Tienda de ejemplo del merchant que integra el checkout (widget, iframe, redirect, API, MCP).
+  demo-store:
+    image: nginx:1.27-alpine
+    container_name: mor-demo-store
+    volumes:
+      - ./services/demo-store:/usr/share/nginx/html:ro
+    ports: ["7004:80"]
+
+volumes:
+  mor-dbdata:

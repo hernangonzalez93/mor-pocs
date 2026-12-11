@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MoR Store · precios por país</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .hero { background: linear-gradient(120deg, #1e1b4b, #4f46e5 55%, #0ea5e9); color: #fff; border-radius: 16px; padding: 22px 26px; margin-bottom: 18px; position: relative; overflow: hidden; }
+  .hero h1 { font-size: 24px; margin: 0 0 6px; }
+  .hero p { margin: 0; opacity: .85; }
+  .hero .globe { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); font-size: 74px; opacity: .25; animation: spin 18s linear infinite; }
+  @keyframes spin { from { transform: translateY(-50%) rotate(0); } to { transform: translateY(-50%) rotate(360deg); } }
+  .detect { display: flex; gap: 10px; align-items: center; background: #ecfeff; border: 1px solid #a5f3fc; color: #155e75; padding: 10px 14px; border-radius: 12px; margin-bottom: 14px; }
+  .layout { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .products { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .product { position: relative; transition: transform .15s, box-shadow .15s; }
+  .product:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(15, 23, 42, .08); }
+  .product img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: #f1f5f9; }
+  .product h3 { font-size: 15px; margin: 10px 0 4px; }
+  .product.flash { animation: flash 2.4s ease; }
+  @keyframes flash { 0%, 100% { box-shadow: none; } 15%, 60% { box-shadow: 0 0 0 3px #f59e0b, 0 0 24px rgba(245, 158, 11, .5); } }
+  .trend { position: absolute; top: 18px; left: 18px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #dcfce7; color: #166534; }
+  .trend.up { background: #fef3c7; color: #92400e; }
+  .price { font-size: 20px; font-weight: 700; }
+  .was { text-decoration: line-through; color: var(--muted); margin-left: 6px; font-size: 13px; }
+  .incl { font-size: 11px; color: var(--ok); }
+  .why { background: none; border: none; color: var(--brand); padding: 4px 0; font-size: 12px; cursor: pointer; }
+  .cart { position: sticky; top: 16px; }
+  .cart-line { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .totals td { border: none; padding: 3px 0; }
+  .country-pick { font-size: 15px; padding: 8px 10px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #bbf7d0; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .7); } 70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+  .modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); display: grid; place-items: center; z-index: 40; padding: 16px; }
+  .modal .box { background: #fff; border-radius: 16px; max-width: 680px; width: 100%; padding: 22px; max-height: 92vh; overflow: auto; animation: pop .18s ease; }
+  @keyframes pop { from { transform: scale(.96); opacity: 0; } }
+  .steps { margin: 10px 0 0; padding-left: 18px; color: #334155; line-height: 1.7; }
+  .bar { transform-origin: bottom; animation: grow .5s ease backwards; }
+  @keyframes grow { from { transform: scaleY(0); } }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">🌎 MoR Store <span class="muted small">· catálogo de Andes Outdoor</span></span>
+  <div class="row">
+    <span class="live" title="Los precios se actualizan solos si el merchant los cambia"><i></i>Precios en vivo</span>
+    <label>Enviar a <select id="country" class="country-pick"></select></label>
+    <a href="/admin">Backoffice ›</a>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <span class="globe">🌍</span>
+    <h1>Lo que ves es lo que pagas</h1>
+    <p>Precios en tu moneda, con aranceles e impuestos de importación ya incluidos. Cero sorpresas al recibir.</p>
+  </section>
+  <div id="detect"></div>
+  <div class="layout">
+    <section>
+      <div class="row" style="margin-bottom:14px">
+        <p class="muted" id="note" style="margin:0"></p><span class="spacer"></span>
+        <input id="coupon" placeholder="Cupón (ej. BIENVENIDO15)">
+        <button id="apply">Aplicar</button>
+        <span id="couponStatus"></span>
+      </div>
+      <div class="grid products" id="products"></div>
+    </section>
+    <aside class="card cart">
+      <h3>🛒 Carrito</h3>
+      <div id="cart"><p class="muted">Agrega productos.</p></div>
+      <table class="totals" id="totals"></table>
+      <button class="primary" id="pay" style="width:100%;margin-top:10px" disabled>Ir a pagar</button>
+      <p class="small muted">Los precios incluyen aranceles, impuestos y fees. Nada extra al recibir.</p>
+    </aside>
+  </div>
+</main>
+<div id="modal"></div>
+<script src="/static/common.js"></script>
+<script>
+const state = { country: localStorage.getItem('mor-country'), coupon: '', cart: {}, catalog: null, config: null, countries: [], trends: {}, prev: {} };
+const TZ = { 'America/Santiago': 'CL', 'America/Mexico_City': 'MX', 'America/Monterrey': 'MX', 'America/Sao_Paulo': 'BR',
+  'America/Bogota': 'CO', 'America/Lima': 'PE', 'Europe/Madrid': 'ES', 'Atlantic/Canary': 'ES', 'Europe/London': 'GB',
+  'America/New_York': 'US', 'America/Chicago': 'US', 'America/Denver': 'US', 'America/Los_Angeles': 'US' };
+const LABELS = { rounding: 'Precio atractivo' };
+
+function detectCountry() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const fromTz = TZ[tz];
+  const fromLang = (navigator.language.split('-')[1] || '').toUpperCase();
+  const known = new Set(state.countries.map(c => c.code));
+  return [fromTz, fromLang].find(c => c && known.has(c));
+}
+
+async function init() {
+  const [countries, config] = await Promise.all([api('/api/storefront/countries'), api('/api/public-config')]);
+  state.countries = countries; state.config = config;
+  const sel = $('#country');
+  sel.innerHTML = countries.map(c => `<option value="${c.code}">${c.flag} ${esc(c.name)} · ${c.currency}</option>`).join('');
+  if (!state.country) {
+    const guess = detectCountry();
+    state.country = guess || 'CL';
+    if (guess) {
+      const c = countries.find(x => x.code === guess);
+      $('#detect').innerHTML = `<div class="detect">📍 <span>Parece que estás en <strong>${c.flag} ${esc(c.name)}</strong>: te mostramos precios en ${c.currency} con todo incluido.</span>
+        <span class="spacer"></span><button onclick="$('#detect').innerHTML='';$('#country').focus()">Cambiar país</button></div>`;
+    }
+  }
+  if (!countries.some(c => c.code === state.country)) state.country = countries[0]?.code;
+  sel.value = state.country;
+  sel.onchange = () => { state.country = sel.value; state.prev = {}; localStorage.setItem('mor-country', sel.value); $('#detect').innerHTML = ''; refresh(); };
+  $('#apply').onclick = () => { state.coupon = $('#coupon').value.trim(); state.prev = {}; refresh(); };
+  $('#pay').onclick = pay;
+  await refresh();
+  setInterval(() => refresh(true), 5000); // "en vivo": detecta cambios del merchant
+}
+
+async function refresh(live = false) {
+  const qs = new URLSearchParams({ country: state.country });
+  if (state.coupon) qs.set('coupon', state.coupon);
+  const [catalog, trends] = await Promise.all([api('/api/catalog?' + qs), api('/api/price-trends')]);
+  const changed = [];
+  for (const p of catalog.products) {
+    const before = state.prev[p.sku];
+    if (live && before !== undefined && before !== p.price.unit_total) changed.push({ p, before });
+    state.prev[p.sku] = p.price.unit_total;
+  }
+  state.catalog = catalog; state.trends = trends;
+  if (live && !changed.length) return;
+  renderProducts(new Set(changed.map(c => c.p.sku)));
+  renderCoupon(catalog.coupon);
+  await renderCart();
+  if (changed.length) {
+    const c = changed[0];
+    toast(`⚡ Precio actualizado en vivo: ${c.p.name} ${fmt(c.before, catalog.currency)} → ${fmt(c.p.price.unit_total, catalog.currency)}` + (changed.length > 1 ? ` (+${changed.length - 1} más)` : ''));
+  }
+}
+
+function renderCoupon(c) {
+  const el = $('#couponStatus');
+  if (!c) { el.innerHTML = ''; return; }
+  const map = { valid: ['ok', 'Cupón aplicado'], invalid: ['bad', 'Cupón no válido'], not_applicable: ['warn', 'No aplica a estos productos'] };
+  const [cls, txt] = map[c.status] || ['', c.status];
+  el.innerHTML = `<span class="badge ${cls}">${txt}</span>`;
+}
+
+function trendBadge(p) {
+  const t = state.trends[String(p.id)];
+  if (!t || t.last_change_pct === null) return '';
+  const v = Number(t.last_change_pct);
+  return v < 0 ? `<span class="trend">⬇ Bajó ${Math.abs(v)}%</span>` : `<span class="trend up">⬆ Subió ${v}%</span>`;
+}
+
+function renderProducts(flash = new Set()) {
+  const { products, currency } = state.catalog;
+  $('#note').textContent = `${products.length} productos · precios en ${currency}`;
+  $('#products').innerHTML = products.map(p => {
+    const pr = p.price;
+    const promo = pr.promotions.map(x => `<span class="badge">${esc(x.name)}</span>`).join(' ');
+    return `<article class="card product ${flash.has(p.sku) ? 'flash' : ''}">
+      ${trendBadge(p)}
+      <img src="${esc(p.image_url)}" alt="">
+      <h3>${esc(p.name)}</h3>
+      <div>${promo}</div>
+      <div><span class="price">${fmt(pr.unit_total, currency)}</span>${Number(pr.savings) > 0 ? `<span class="was">${fmt(pr.list_price, currency)}</span>` : ''}</div>
+      <div class="incl">✓ Impuestos y aranceles incluidos</div>
+      <button class="why" onclick="explain('${esc(p.sku)}')">📊 ¿Por qué este precio?</button>
+      <button class="primary" style="margin-top:6px;width:100%" onclick="add('${esc(p.sku)}')">Agregar</button>
+    </article>`;
+  }).join('');
+}
+
+/* ---------- "¿Por qué este precio?": cascada del precio ---------- */
+function waterfall(steps, cur) {
+  const W = 620, H = 270, top = 28, bottom = 56, n = steps.length, gap = 14;
+  const bw = (W - gap * (n + 1)) / n;
+  let run = 0; const bars = [];
+  for (const s of steps) {
+    if (s.kind === 'total' || s.kind === 'start') { bars.push({ ...s, from: 0, to: s.value }); run = s.value; }
+    else { bars.push({ ...s, from: run, to: run + s.value }); run += s.value; }
+  }
+  const max = Math.max(...bars.map(b => Math.max(b.from, b.to))) * 1.08;
+  const y = v => top + (H - top - bottom) * (1 - v / max);
+  const color = { start: '#6366f1', minus: '#16a34a', duty: '#f59e0b', tax: '#ef4444', fees: '#8b5cf6', rounding: '#06b6d4', total: '#0f172a' };
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cascada del precio">
+    ${bars.map((b, i) => {
+      const x = gap + i * (bw + gap), y1 = y(Math.max(b.from, b.to)), h = Math.max(2, Math.abs(y(b.from) - y(b.to)));
+      const next = bars[i + 1];
+      return `<rect class="bar" style="animation-delay:${i * 70}ms" x="${x}" y="${y1}" width="${bw}" height="${h}" rx="5" fill="${color[b.kind]}"/>
+        <text x="${x + bw / 2}" y="${y1 - 7}" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">${b.kind === 'minus' ? '−' : (b.kind === 'start' || b.kind === 'total' ? '' : '+')}${esc(fmt(Math.abs(b.value), cur))}</text>
+        <text x="${x + bw / 2}" y="${H - bottom + 18}" text-anchor="middle" font-size="11" fill="#475569">${esc(b.label)}</text>
+        ${b.sub ? `<text x="${x + bw / 2}" y="${H - bottom + 33}" text-anchor="middle" font-size="10" fill="#94a3b8">${esc(b.sub)}</text>` : ''}
+        ${next && next.kind !== 'total' ? `<line x1="${x + bw}" x2="${x + bw + gap}" y1="${y(b.to)}" y2="${y(b.to)}" stroke="#cbd5e1" stroke-dasharray="3 3"/>` : ''}`;
+    }).join('')}
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#e2e8f0"/></svg>`;
+}
+
+function sparkline(points) {
+  if (!points || points.length < 2) return '<span class="muted small">Sin cambios de precio registrados todavía.</span>';
+  const vals = points.map(p => Number(p.price)), W = 220, H = 46, min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+  const xy = vals.map((v, i) => [4 + i * (W - 8) / (vals.length - 1), 6 + (H - 12) * (1 - (v - min) / span)]);
+  const last = xy[xy.length - 1], up = vals.at(-1) >= vals.at(-2);
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><polyline fill="none" stroke="#6366f1" stroke-width="2" points="${xy.map(p => p.join(',')).join(' ')}"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${up ? '#f59e0b' : '#16a34a'}"/></svg>
+    <span class="small muted"> US$ ${vals.map(v => v.toFixed(2)).join(' → ')}</span>`;
+}
+
+function explain(sku) {
+  const p = state.catalog.products.find(x => x.sku === sku), pr = p.price, b = pr.breakdown, d = pr.details, cur = state.catalog.currency;
+  const listGoods = Number(b.goods) + Number(b.discount);
+  const steps = [{ kind: 'start', label: 'Producto', sub: `US$ ${Number(p.base_price).toFixed(2)}`, value: listGoods }];
+  if (Number(b.discount) > 0) steps.push({ kind: 'minus', label: 'Promoción', value: -Number(b.discount) });
+  steps.push({ kind: 'duty', label: 'Arancel', sub: `${Number(d.duty_percent)}%`, value: Number(b.duty) });
+  steps.push({ kind: 'tax', label: d.tax.name, sub: `${Number(d.tax.percent)}%`, value: Number(b.tax) });
+  steps.push({ kind: 'fees', label: 'Fees', sub: `${Number(d.fees.percent)}%`, value: Number(b.fees) });
+  if (Number(b.rounding) > 0) steps.push({ kind: 'rounding', label: 'Redondeo', sub: `…${d.price_ending}`, value: Number(b.rounding) });
+  steps.push({ kind: 'total', label: 'Total', value: Number(pr.unit_total) });
+  const fx = d.fx, t = state.trends[String(p.id)];
+  $('#modal').innerHTML = `<div class="modal" onclick="if(event.target===this)this.remove()"><div class="box">
+    <div class="row"><h2 style="margin:0">${esc(p.name)}</h2><span class="spacer"></span><button onclick="$('#modal').innerHTML=''">✕</button></div>
+    <p class="muted">Así se construye el precio final en ${esc(state.countries.find(c => c.code === state.country)?.name)}:</p>
+    ${waterfall(steps, cur)}
+    <ol class="steps">
+      <li><strong>Precio del merchant:</strong> US$ ${Number(p.base_price).toFixed(2)} × ${Number(fx.rate).toFixed(4)} = ${fmt(listGoods, cur)}
+        <span class="muted">(1 USD = ${Number(fx.base_rate).toFixed(2)} ${fx.to} + ${Number(fx.markup_percent)}% spread cambiario)</span></li>
+      ${pr.promotions.length ? `<li><strong>Promoción:</strong> ${pr.promotions.map(x => esc(x.name)).join(', ')}</li>` : ''}
+      <li><strong>Arancel ${Number(d.duty_percent)}%</strong> sobre el valor de la mercadería${p.category ? ` (categoría ${esc(p.category)})` : ''}.</li>
+      <li><strong>${esc(d.tax.name)} ${Number(d.tax.percent)}%</strong> sobre ${d.tax.on_duty ? 'valor + arancel' : 'el valor'}.</li>
+      <li><strong>Fees de servicio:</strong> ${Number(d.fees.percent)}% ${Number(d.fees.fixed) > 0 ? '+ ' + fmt(d.fees.fixed, cur) + ' por ítem' : ''} (gestión aduanera, pago y envío internacional).</li>
+      ${Number(b.rounding) > 0 ? `<li><strong>Precio atractivo:</strong> se redondea a la terminación local <code>…${esc(d.price_ending)}</code>.</li>` : ''}
+    </ol>
+    <h3 style="margin-top:16px">Historial del precio del merchant</h3>${sparkline(t?.points)}
+  </div></div>`;
+}
+
+/* ---------- carrito ---------- */
+function add(sku) { state.cart[sku] = (state.cart[sku] || 0) + 1; renderCart(); toast('Agregado al carrito 🛒'); }
+function setQty(sku, d) { state.cart[sku] = (state.cart[sku] || 0) + d; if (state.cart[sku] <= 0) delete state.cart[sku]; renderCart(); }
+
+async function renderCart() {
+  const items = Object.entries(state.cart).map(([sku, quantity]) => ({ sku, quantity }));
+  $('#pay').disabled = !items.length;
+  if (!items.length) { $('#cart').innerHTML = '<p class="muted">Agrega productos.</p>'; $('#totals').innerHTML = ''; return; }
+  const q = await guard(() => api('/api/quote', { method: 'POST', body: { country: state.country, items, coupon: state.coupon || null } }));
+  const cur = q.currency, t = q.totals;
+  $('#cart').innerHTML = q.lines.map(l => `<div class="cart-line"><div>${esc(l.name)}<div class="small muted">
+      <button onclick="setQty('${l.sku}',-1)">−</button> ${l.quantity} <button onclick="setQty('${l.sku}',1)">+</button></div></div>
+      <strong>${fmt(l.totals.total, cur)}</strong></div>`).join('');
+  $('#totals').innerHTML = [
+    ['Productos', t.goods], ['Aranceles', t.duty], [q.tax_name, t.tax], ['Fees', t.fees],
+    ...(Number(t.rounding) > 0 ? [[LABELS.rounding, t.rounding]] : []),
+    ...(Number(t.savings) > 0 ? [['Ahorro', -t.savings]] : []),
+  ].map(([k, v]) => `<tr><td class="muted">${k}</td><td class="num">${fmt(v, cur)}</td></tr>`).join('') +
+    `<tr><td><strong>Total</strong></td><td class="num"><strong>${fmt(t.total, cur)}</strong></td></tr>`;
+}
+
+async function pay() {
+  const items = Object.entries(state.cart).map(([sku, quantity]) => ({ sku, quantity }));
+  const res = await fetch(state.config.checkout_url + '/api/v1/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.config.publishable_key },
+    body: JSON.stringify({ items, country: state.country, coupon: state.coupon || null, integration: 'hosted',
+                           success_url: location.origin + '/store?paid=1', cancel_url: location.href }),
+  });
+  const data = await res.json();
+  if (!res.ok) return toast(data.detail?.message || JSON.stringify(data.detail), true);
+  location.href = data.hosted_url;
+}
+
+if (new URLSearchParams(location.search).has('paid')) setTimeout(() => toast('✅ ¡Pago recibido! Gracias por tu compra.'), 300);
+init();
+</script>
+</body>
+</html>

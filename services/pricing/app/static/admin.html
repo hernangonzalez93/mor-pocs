@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MoR Backoffice · Pricing</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .countries input[type=number] { width: 75px; }
+  .countries input.cur { width: 60px; text-transform: uppercase; }
+  .countries input.tn { width: 85px; }
+  .rules { font-size: 12px; }
+  .rules span { margin-right: 6px; white-space: nowrap; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+  .matrix td.num { white-space: nowrap; }
+  .chg { font-size: 12px; }
+  .chg div { white-space: nowrap; }
+  .sim { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .sim { grid-template-columns: 1fr; } }
+  .slider { margin: 10px 0; }
+  .slider .row { justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .slider input[type=range] { width: 100%; accent-color: var(--brand); }
+  .slider strong { color: var(--text); }
+  .slider .delta { font-size: 11px; color: var(--warn); margin-left: 4px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .kpi .v { font-size: 22px; font-weight: 700; margin: 4px 0; }
+  .kpi .d { font-size: 12px; font-weight: 600; }
+  .up { color: var(--bad); } .down { color: var(--ok); } .neutral { color: var(--muted); }
+  .dbar { height: 8px; border-radius: 4px; background: var(--bad); display: inline-block; vertical-align: middle; }
+  .dbar.neg { background: var(--ok); }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">🧮 Backoffice MoR · POC Pricing</span>
+  <div class="row">
+    <label class="small">Usuario (queda en la auditoría) <input id="actor" style="width:150px"></label>
+    <a href="/store">Ver tienda ›</a> <a href="/docs" target="_blank">API ›</a>
+  </div>
+</header>
+<main>
+  <nav class="tabs" id="tabs">
+    <button data-tab="countries" class="active">Países, impuestos y fees</button>
+    <button data-tab="fx">Tipos de cambio</button>
+    <button data-tab="promos">Promociones</button>
+    <button data-tab="catalog">Catálogo y tracking</button>
+    <button data-tab="sim">🔮 Simulador</button>
+    <button data-tab="matrix">Matriz de precios</button>
+    <button data-tab="audit">Registro de cambios</button>
+  </nav>
+
+  <!-- PAÍSES -->
+  <section id="tab-countries" class="card">
+    <h2>Configuración por país</h2>
+    <p class="muted">Cada fila define cómo se calcula el precio final en ese país. Los aranceles por categoría sobrescriben el arancel por defecto.
+      <strong>Terminación de precio</strong> = precio psicológico local (ej. <code>990</code> → 135.990 CLP, <code>0.99</code> → 120,99 USD; vacío = sin redondeo).</p>
+    <div style="overflow:auto"><table class="countries" id="countriesTbl"></table></div>
+    <h3 style="margin-top:20px">Arancel por categoría</h3>
+    <div class="row">
+      <select id="drCountry"></select>
+      <input id="drCategory" placeholder="categoría (ej. electronics)" list="categoriesList">
+      <datalist id="categoriesList"></datalist>
+      <input id="drPercent" type="number" step="0.01" min="0" placeholder="%">
+      <button class="primary" onclick="saveDutyRule()">Guardar regla</button>
+    </div>
+    <h3 style="margin-top:20px">Agregar país</h3>
+    <div class="form-grid" id="newCountry">
+      <label class="field">Código ISO<input name="code" maxlength="2" placeholder="AR"></label>
+      <label class="field">Nombre<input name="name" placeholder="Argentina"></label>
+      <label class="field">Bandera<input name="flag" placeholder="🇦🇷"></label>
+      <label class="field">Moneda<input name="currency" maxlength="3" placeholder="ARS"></label>
+      <label class="field">Arancel %<input name="duty_percent" type="number" step="0.01" value="0"></label>
+      <label class="field">Nombre impuesto<input name="tax_name" value="IVA"></label>
+      <label class="field">Impuesto %<input name="tax_percent" type="number" step="0.01" value="0"></label>
+      <label class="field">Fee MoR %<input name="mor_fee_percent" type="number" step="0.01" value="4"></label>
+      <label class="field">Fee fijo por ítem<input name="fixed_fee_per_item" type="number" step="0.01" value="0"></label>
+      <label class="field">Spread FX %<input name="fx_markup_percent" type="number" step="0.01" value="1"></label>
+      <button class="primary" onclick="createCountry()">Crear país</button>
+    </div>
+    <p class="small muted">Si la moneda es nueva, primero agrégala en "Tipos de cambio".</p>
+  </section>
+
+  <!-- FX -->
+  <section id="tab-fx" class="card hidden">
+    <div class="row"><h2 style="margin:0">Tipos de cambio</h2><span class="spacer"></span>
+      <span class="muted" id="fxProvider"></span>
+      <select id="fxProviderSel"></select>
+      <button onclick="refreshFx()">↻ Actualizar desde proveedor</button></div>
+    <p class="muted">Unidades de cada moneda por 1 USD. Una tasa "bloqueada" (manual) no la sobrescribe el proveedor.</p>
+    <table id="fxTbl"></table>
+    <div class="row" style="margin-top:12px">
+      <input id="fxCur" placeholder="Moneda (ARS)" maxlength="3" style="width:110px">
+      <input id="fxRate" type="number" step="0.0001" placeholder="por 1 USD" style="width:130px">
+      <button class="primary" onclick="saveFx($('#fxCur').value, $('#fxRate').value, true)">Guardar / agregar</button>
+    </div>
+  </section>
+
+  <!-- PROMOCIONES -->
+  <section id="tab-promos" class="card hidden">
+    <h2>Descuentos y promociones</h2>
+    <p class="muted">Sin código = se aplica sola. Con código = cupón. Se aplica la mejor promoción no acumulable más todas las acumulables.</p>
+    <table id="promosTbl"></table>
+    <h3 style="margin-top:20px" id="promoFormTitle">Nueva promoción</h3>
+    <form id="promoForm" class="form-grid" onsubmit="savePromo(event)">
+      <input type="hidden" name="id">
+      <label class="field">Nombre<input name="name" required></label>
+      <label class="field">Código cupón (opcional)<input name="code"></label>
+      <label class="field">Tipo<select name="kind"><option value="percent">% porcentaje</option><option value="fixed">Monto fijo</option></select></label>
+      <label class="field">Valor<input name="value" type="number" step="0.01" min="0.01" required></label>
+      <label class="field">Moneda (si es fijo)<input name="currency" maxlength="3" placeholder="USD"></label>
+      <label class="field">Aplica a<select name="scope"><option value="all">Todo el catálogo</option><option value="category">Categoría</option><option value="sku">SKU</option></select></label>
+      <label class="field">Categoría / SKU<input name="scope_value" list="categoriesList"></label>
+      <label class="field">Países (vacío = todos)<input name="countries" placeholder="CL, PE"></label>
+      <label class="field">Desde<input name="starts_at" type="datetime-local"></label>
+      <label class="field">Hasta<input name="ends_at" type="datetime-local"></label>
+      <label class="field">Prioridad<input name="priority" type="number" value="0"></label>
+      <label class="field"><span><input name="stackable" type="checkbox"> Acumulable</span><span><input name="active" type="checkbox" checked> Activa</span></label>
+      <div class="row"><button class="primary" type="submit">Guardar</button><button type="button" onclick="resetPromoForm()">Limpiar</button></div>
+    </form>
+  </section>
+
+  <!-- CATÁLOGO -->
+  <section id="tab-catalog" class="card hidden">
+    <h2>Tracking del catálogo del merchant</h2>
+    <div id="merchants"></div>
+    <h3 style="margin-top:20px">Últimas sincronizaciones</h3>
+    <table id="runsTbl"></table>
+    <h3 style="margin-top:20px">Productos importados</h3>
+    <table id="productsTbl"></table>
+  </section>
+
+  <!-- SIMULADOR -->
+  <section id="tab-sim" class="hidden">
+    <div class="sim">
+      <div class="card stack-sim">
+        <h2>🔮 ¿Qué pasa si…?</h2>
+        <p class="muted small">Mueve los controles y mira el impacto al instante. Nada se guarda hasta que pulses "Aplicar".</p>
+        <label class="field">País<select id="simCountry"></select></label>
+        <div id="simControls"></div>
+        <div class="small muted" style="margin:8px 0 4px">Escenarios rápidos</div>
+        <div class="row" id="simPresets"></div>
+        <div class="row" style="margin-top:14px">
+          <button onclick="simReset()">↺ Valores actuales</button>
+          <button class="primary" onclick="simApply()">Aplicar al país</button>
+        </div>
+      </div>
+      <div>
+        <div class="kpis" id="simKpis"></div>
+        <div class="card" style="margin-top:14px"><table id="simTbl"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MATRIZ -->
+  <section id="tab-matrix" class="card hidden">
+    <div class="row"><h2 style="margin:0">Precio final por país</h2><span class="spacer"></span>
+      <input id="matrixCoupon" placeholder="Simular cupón"><button onclick="loadMatrix()">Calcular</button></div>
+    <p class="muted">Precio todo incluido de 1 unidad en cada país (moneda local).</p>
+    <div style="overflow:auto"><table class="matrix" id="matrixTbl"></table></div>
+  </section>
+
+  <!-- AUDITORÍA -->
+  <section id="tab-audit" class="card hidden">
+    <div class="row"><h2 style="margin:0">Registro general de cambios</h2><span class="spacer"></span>
+      <select id="auditEntity"><option value="">Todas las entidades</option><option>products</option><option>countries</option>
+        <option>duty_rules</option><option>fx_rates</option><option>promotions</option><option>merchants</option></select>
+      <input id="auditActor" placeholder="Actor contiene…">
+      <button onclick="loadAudit()">Filtrar</button></div>
+    <p class="muted">Todo cambio (manual, automático por sync, FX o seed) queda registrado con quién, cuándo y valor anterior → nuevo.</p>
+    <table id="auditTbl"></table>
+  </section>
+</main>
+<script src="/static/common.js"></script>
+<script>
+const loaders = { countries: loadCountries, fx: loadFx, promos: loadPromos, catalog: loadCatalog, sim: loadSim, matrix: loadMatrix, audit: loadAudit };
+let current = 'countries';
+$$('#tabs button').forEach(b => b.onclick = () => {
+  $$('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  $$('main > section').forEach(s => s.classList.add('hidden'));
+  current = b.dataset.tab; $('#tab-' + current).classList.remove('hidden'); loaders[current]();
+});
+$('#actor').value = actor();
+$('#actor').onchange = e => localStorage.setItem('mor-actor', e.target.value || 'admin:demo');
+
+async function loadCategories() {
+  const cats = await api('/api/admin/categories');
+  $('#categoriesList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+}
+
+/* ---------------- países ---------------- */
+const CF = [['currency','Moneda','text','cur'],['duty_percent','Arancel %','number'],['tax_name','Impuesto','text','tn'],
+  ['tax_percent','Imp. %','number'],['tax_on_duty','Imp. sobre arancel','checkbox'],['mor_fee_percent','Fee MoR %','number'],
+  ['fixed_fee_per_item','Fee fijo/ítem','number'],['fx_markup_percent','Spread FX %','number'],
+  ['price_ending','Terminación precio','text','cur'],['enabled','Activo','checkbox']];
+async function loadCountries() {
+  const rows = await api('/api/admin/countries');
+  $('#drCountry').innerHTML = rows.map(c => `<option value="${c.code}">${c.flag} ${esc(c.name)}</option>`).join('');
+  $('#countriesTbl').innerHTML = `<tr><th>País</th>${CF.map(f => `<th>${f[1]}</th>`).join('')}<th>Aranceles por categoría</th><th></th></tr>` +
+    rows.map(c => `<tr data-code="${c.code}"><td>${c.flag} <strong>${esc(c.name)}</strong><div class="small muted">${c.code}</div></td>` +
+      CF.map(([k,,t,cls]) => `<td>${t === 'checkbox' ? `<input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''}>`
+        : `<input name="${k}" type="${t}" step="0.01" class="${cls||''}" value="${t === 'number' ? Number(c[k]) : esc(c[k])}">`}</td>`).join('') +
+      `<td class="rules">${c.duty_rules.map(r => `<span>${esc(r.category)}: ${Number(r.duty_percent)}% <a href="#" onclick="delRule('${c.code}','${esc(r.category)}');return false">✕</a></span>`).join('') || '<span class="muted">—</span>'}</td>
+      <td><button class="primary" onclick="saveCountry('${c.code}')">Guardar</button></td></tr>`).join('');
+  loadCategories();
+}
+async function saveCountry(code) {
+  const tr = $(`tr[data-code="${code}"]`); const body = {};
+  CF.forEach(([k,,t]) => { const i = $(`[name=${k}]`, tr); body[k] = t === 'checkbox' ? i.checked : (t === 'number' ? Number(i.value) : i.value); });
+  await guard(() => api('/api/admin/countries/' + code, { method: 'PUT', body })); toast('País ' + code + ' guardado'); loadCountries();
+}
+async function saveDutyRule() {
+  const c = $('#drCountry').value, cat = $('#drCategory').value.trim(), pct = $('#drPercent').value;
+  if (!cat || pct === '') return toast('Completa categoría y %', true);
+  await guard(() => api(`/api/admin/countries/${c}/duty-rules/${encodeURIComponent(cat)}`, { method: 'PUT', body: { duty_percent: Number(pct) } }));
+  toast('Regla guardada'); loadCountries();
+}
+async function delRule(c, cat) { await guard(() => api(`/api/admin/countries/${c}/duty-rules/${encodeURIComponent(cat)}`, { method: 'DELETE' })); loadCountries(); }
+async function createCountry() {
+  const body = {}; $$('#newCountry input').forEach(i => { if (i.value !== '') body[i.name] = i.type === 'number' ? Number(i.value) : i.value; });
+  await guard(() => api('/api/admin/countries', { method: 'POST', body })); toast('País creado'); loadCountries();
+}
+
+/* ---------------- FX ---------------- */
+async function loadFx() {
+  const d = await api('/api/admin/fx');
+  $('#fxProvider').textContent = 'Proveedor configurado: ' + d.provider;
+  $('#fxProviderSel').innerHTML = d.available_providers.map(p => `<option ${p === d.provider ? 'selected' : ''}>${p}</option>`).join('');
+  $('#fxTbl').innerHTML = '<tr><th>Moneda</th><th class="num">Por 1 USD</th><th>Fuente</th><th>Bloqueada</th><th>Actualizada</th><th></th></tr>' +
+    d.rates.map(r => `<tr><td><strong>${r.currency}</strong></td>
+      <td class="num"><input type="number" step="0.0001" id="fx-${r.currency}" value="${Number(r.per_usd)}" style="width:130px"></td>
+      <td>${esc(r.source)}</td><td>${r.locked ? '🔒' : ''}</td><td class="small">${when(r.updated_at)}</td>
+      <td><button onclick="saveFx('${r.currency}', $('#fx-${r.currency}').value, true)">Guardar manual</button>
+      ${r.locked ? `<button onclick="saveFx('${r.currency}', $('#fx-${r.currency}').value, false)">Desbloquear</button>` : ''}</td></tr>`).join('');
+}
+async function saveFx(cur, rate, locked) {
+  if (!cur || !rate) return toast('Indica moneda y tasa', true);
+  await guard(() => api('/api/admin/fx/' + cur.toUpperCase(), { method: 'PUT', body: { per_usd: Number(rate), locked } })); toast('Tasa guardada'); loadFx();
+}
+async function refreshFx() {
+  const r = await guard(() => api('/api/admin/fx/refresh?provider=' + $('#fxProviderSel').value, { method: 'POST' }));
+  toast(`Actualizadas: ${r.updated.join(', ') || 'ninguna'}`); loadFx();
+}
+
+/* ---------------- promociones ---------------- */
+let promos = [];
+async function loadPromos() {
+  promos = await api('/api/admin/promotions'); loadCategories();
+  $('#promosTbl').innerHTML = '<tr><th>Nombre</th><th>Cupón</th><th>Descuento</th><th>Aplica a</th><th>Países</th><th>Vigencia</th><th>Estado</th><th></th></tr>' +
+    promos.map(p => `<tr><td>${esc(p.name)}</td><td>${p.code ? `<code>${esc(p.code)}</code>` : '<span class="muted">automática</span>'}</td>
+      <td>${p.kind === 'percent' ? Number(p.value) + '%' : Number(p.value) + ' ' + esc(p.currency)}${p.stackable ? ' <span class="badge">acumulable</span>' : ''}</td>
+      <td>${p.scope === 'all' ? 'Todo' : esc(p.scope + ': ' + p.scope_value)}</td><td>${(p.countries || ['Todos']).join(', ')}</td>
+      <td class="small">${when(p.starts_at)} → ${when(p.ends_at)}</td>
+      <td>${p.active ? '<span class="badge ok">activa</span>' : '<span class="badge bad">inactiva</span>'}</td>
+      <td><button onclick="editPromo(${p.id})">Editar</button> <button class="danger" onclick="delPromo(${p.id})">Borrar</button></td></tr>`).join('');
+}
+const toLocal = iso => iso ? new Date(iso).toISOString().slice(0, 16) : '';
+function editPromo(id) {
+  const p = promos.find(x => x.id === id), f = $('#promoForm');
+  $('#promoFormTitle').textContent = 'Editar promoción #' + id;
+  for (const el of f.elements) {
+    if (!el.name) continue;
+    const v = p[el.name];
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.name === 'countries') el.value = (v || []).join(', ');
+    else if (el.type === 'datetime-local') el.value = toLocal(v);
+    else el.value = v ?? '';
+  }
+}
+function resetPromoForm() { $('#promoForm').reset(); $('#promoForm').elements.id.value = ''; $('#promoFormTitle').textContent = 'Nueva promoción'; }
+async function savePromo(ev) {
+  ev.preventDefault();
+  const f = ev.target.elements;
+  const body = { name: f.name.value, code: f.code.value || null, kind: f.kind.value, value: Number(f.value.value),
+    currency: f.currency.value ? f.currency.value.toUpperCase() : null, scope: f.scope.value, scope_value: f.scope_value.value || null,
+    countries: f.countries.value ? f.countries.value.split(',') : null,
+    starts_at: f.starts_at.value ? new Date(f.starts_at.value).toISOString() : null,
+    ends_at: f.ends_at.value ? new Date(f.ends_at.value).toISOString() : null,
+    priority: Number(f.priority.value || 0), stackable: f.stackable.checked, active: f.active.checked };
+  const id = f.id.value;
+  await guard(() => api('/api/admin/promotions' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body }));
+  toast('Promoción guardada'); resetPromoForm(); loadPromos();
+}
+async function delPromo(id) { if (!confirm('¿Borrar promoción?')) return; await guard(() => api('/api/admin/promotions/' + id, { method: 'DELETE' })); loadPromos(); }
+
+/* ---------------- catálogo ---------------- */
+async function loadCatalog() {
+  const [merchants, adapters, products] = await Promise.all([api('/api/admin/merchants'), api('/api/admin/catalog-adapters'), api('/api/admin/products')]);
+  $('#merchants').innerHTML = merchants.map(m => `<div class="form-grid" data-m="${m.id}">
+    <label class="field">Merchant<strong style="color:var(--text)">${esc(m.name)}</strong></label>
+    <label class="field">Cómo leer el catálogo<select name="catalog_adapter">${adapters.map(a => `<option value="${a.key}" ${a.key === m.catalog_adapter ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}</select></label>
+    <label class="field">URL<input name="catalog_url" value="${esc(m.catalog_url)}"></label>
+    <label class="field">Revisar cada (seg)<input name="sync_interval_seconds" type="number" min="5" value="${m.sync_interval_seconds}"></label>
+    <label class="field"><span><input type="checkbox" name="sync_enabled" ${m.sync_enabled ? 'checked' : ''}> Polling automático</span></label>
+    <div class="row"><button onclick="saveMerchant('${m.id}')">Guardar</button><button class="primary" onclick="syncNow('${m.id}')">⟳ Sincronizar ahora</button></div>
+    <div class="small muted">Última revisión: ${when(m.last_sync_at)} · ${esc(m.last_sync_status || '—')}</div></div>`).join('');
+  if (merchants[0]) {
+    const runs = await api(`/api/admin/merchants/${merchants[0].id}/sync-runs`);
+    $('#runsTbl').innerHTML = '<tr><th>#</th><th>Disparador</th><th>Estado</th><th>Inicio</th><th>Resultado</th></tr>' + runs.map(r => {
+      const s = r.summary || {};
+      const res = s.error ? `<span class="badge bad">${esc(s.error)}</span>` :
+        `${s.items_read ?? 0} leídos · ${s.created?.length || 0} nuevos · <strong>${s.price_changes?.length || 0} cambios de precio</strong> · ${s.deactivated?.length || 0} desactivados` +
+        (s.price_changes?.length ? '<div class="chg">' + s.price_changes.map(c => `<div>${esc(c.sku)}: <span class="diff-old">${c.old}</span> → <span class="diff-new">${c.new}</span></div>`).join('') + '</div>' : '');
+      return `<tr><td>${r.id}</td><td><span class="badge">${r.trigger}</span></td><td><span class="badge ${r.status === 'success' ? 'ok' : r.status === 'error' ? 'bad' : 'warn'}">${r.status}</span></td><td class="small">${when(r.started_at)}</td><td>${res}</td></tr>`;
+    }).join('');
+  }
+  $('#productsTbl').innerHTML = '<tr><th>SKU</th><th>Nombre</th><th>Categoría</th><th class="num">Precio merchant</th><th>Activo</th><th>Visto por última vez</th><th></th></tr>' +
+    products.map(p => `<tr><td><code>${esc(p.sku)}</code></td><td>${esc(p.name)}</td><td>${esc(p.category)}</td>
+      <td class="num">${Number(p.base_price).toFixed(2)} ${p.currency}</td><td>${p.active ? '✅' : '⛔'}</td><td class="small">${when(p.last_seen_at)}</td>
+      <td><a href="#" onclick="showHistory('${p.id}');return false">historial</a></td></tr>`).join('');
+}
+async function saveMerchant(id) {
+  const box = $(`[data-m="${id}"]`);
+  const body = { catalog_adapter: $('[name=catalog_adapter]', box).value, catalog_url: $('[name=catalog_url]', box).value,
+    sync_interval_seconds: Number($('[name=sync_interval_seconds]', box).value), sync_enabled: $('[name=sync_enabled]', box).checked };
+  await guard(() => api('/api/admin/merchants/' + id, { method: 'PUT', body })); toast('Merchant guardado'); loadCatalog();
+}
+async function syncNow(id) {
+  const r = await guard(() => api(`/api/admin/merchants/${id}/sync`, { method: 'POST' }));
+  toast(r.status === 'success' ? `Sync OK · ${r.summary.price_changes.length} cambios de precio` : 'Sync con error: ' + r.summary.error, r.status !== 'success');
+  loadCatalog();
+}
+function showHistory(id) {
+  $('#auditEntity').value = 'products'; $('#tabs button[data-tab=audit]').click();
+  loadAudit(id);
+}
+
+/* ---------------- simulador ---------------- */
+const sim = { countries: [], rates: {}, base: null, values: {}, timer: null };
+async function loadSim() {
+  const [countries, fx] = await Promise.all([api('/api/admin/countries'), api('/api/admin/fx')]);
+  sim.countries = countries.filter(c => c.enabled);
+  sim.rates = Object.fromEntries(fx.rates.map(r => [r.currency, Number(r.per_usd)]));
+  const sel = $('#simCountry');
+  const keep = sel.value;
+  sel.innerHTML = sim.countries.map(c => `<option value="${c.code}">${c.flag} ${esc(c.name)} (${c.currency})</option>`).join('');
+  if (keep) sel.value = keep;
+  sel.onchange = simReset;
+  simReset();
+}
+function simBase() {
+  const c = sim.countries.find(x => x.code === $('#simCountry').value);
+  return { c, values: { duty_percent: Number(c.duty_percent), tax_percent: Number(c.tax_percent), mor_fee_percent: Number(c.mor_fee_percent),
+    fx_markup_percent: Number(c.fx_markup_percent), fixed_fee_per_item: Number(c.fixed_fee_per_item), tax_on_duty: c.tax_on_duty,
+    price_ending: c.price_ending || '', fx_per_usd: sim.rates[c.currency] } };
+}
+function simReset() {
+  const { c, values } = simBase(); sim.base = { ...values }; sim.values = { ...values };
+  const r = values.fx_per_usd, step = r > 100 ? 1 : r > 5 ? 0.05 : 0.001;
+  const sliders = [['duty_percent', 'Arancel', 0, 40, 0.5, '%'], ['tax_percent', c.tax_name, 0, 30, 0.5, '%'],
+    ['mor_fee_percent', 'Fee MoR', 0, 12, 0.25, '%'], ['fx_markup_percent', 'Spread FX', 0, 6, 0.1, '%'],
+    ['fx_per_usd', `1 USD en ${c.currency}`, +(r * 0.7).toFixed(4), +(r * 1.3).toFixed(4), step, '']];
+  $('#simControls').innerHTML = sliders.map(([k, label, min, max, st, unit]) => `<div class="slider">
+      <div class="row"><span>${esc(label)}</span><span><strong id="sv-${k}"></strong>${unit}<span class="delta" id="sd-${k}"></span></span></div>
+      <input type="range" min="${min}" max="${max}" step="${st}" value="${values[k]}" data-k="${k}"></div>`).join('') +
+    `<div class="row"><label class="field">Fee fijo/ítem (${c.currency})<input type="number" step="0.01" data-k="fixed_fee_per_item" value="${values.fixed_fee_per_item}"></label>
+     <label class="field">Terminación<input data-k="price_ending" value="${esc(values.price_ending)}" style="width:80px" placeholder="990"></label>
+     <label class="field"><span><input type="checkbox" data-k="tax_on_duty" ${values.tax_on_duty ? 'checked' : ''}> Imp. sobre arancel</span></label></div>`;
+  $$('#simControls [data-k]').forEach(el => el.oninput = () => {
+    const k = el.dataset.k; sim.values[k] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || el.type === 'number' ? Number(el.value) : el.value);
+    simRun();
+  });
+  const presets = [['📈 Dólar +10%', v => ({ fx_per_usd: +(v.fx_per_usd * 1.1).toFixed(4) })], ['🧾 Impuesto +3 pts', v => ({ tax_percent: v.tax_percent + 3 })],
+    ['💼 Fee MoR 6%', () => ({ mor_fee_percent: 6 })], ['🚫 Sin arancel', () => ({ duty_percent: 0 })], ['🎯 Sin redondeo', () => ({ price_ending: '' })]];
+  $('#simPresets').innerHTML = presets.map(([l], i) => `<button class="small" data-p="${i}">${l}</button>`).join('');
+  $$('#simPresets button').forEach(b => b.onclick = () => {
+    Object.assign(sim.values, presets[b.dataset.p][1](sim.values));
+    $$('#simControls [data-k]').forEach(el => { const v = sim.values[el.dataset.k]; if (el.type === 'checkbox') el.checked = v; else el.value = v; });
+    simRun();
+  });
+  simRun();
+}
+function simRun() {
+  for (const k of ['duty_percent', 'tax_percent', 'mor_fee_percent', 'fx_markup_percent', 'fx_per_usd']) {
+    const v = sim.values[k], d = v - sim.base[k];
+    $('#sv-' + k).textContent = k === 'fx_per_usd' ? v.toLocaleString('es') : v;
+    $('#sd-' + k).textContent = Math.abs(d) > 1e-9 ? ` (${d > 0 ? '+' : ''}${+d.toFixed(4)})` : '';
+  }
+  clearTimeout(sim.timer);
+  sim.timer = setTimeout(async () => {
+    const d = await guard(() => api(`/api/admin/countries/${$('#simCountry').value}/simulate`, { method: 'POST', body: sim.values }));
+    renderSim(d);
+  }, 180);
+}
+function pctTag(now, then) {
+  const p = now ? (then - now) / now * 100 : 0;
+  const cls = Math.abs(p) < 0.05 ? 'neutral' : p > 0 ? 'up' : 'down';
+  return `<span class="d ${cls}">${p > 0 ? '▲' : p < 0 ? '▼' : '='} ${Math.abs(p).toFixed(1)}%</span>`;
+}
+function renderSim(d) {
+  const s = d.summary, cur = d.currency, n = d.products.length || 1;
+  const kpi = (label, now, then, hint) => `<div class="kpi"><div class="small muted">${label}</div><div class="v">${fmt(then / n, cur)}</div>
+    <div>${pctTag(now, then)} <span class="small muted">vs ${fmt(now / n, cur)} ${hint}</span></div></div>`;
+  const ups = d.products.filter(p => Number(p.diff) > 0).length, downs = d.products.filter(p => Number(p.diff) < 0).length;
+  $('#simKpis').innerHTML = kpi('Precio promedio al comprador', +s.now_total, +s.sim_total, 'hoy') +
+    kpi('Ingreso MoR (fees) por ítem', +s.now_fees, +s.sim_fees, 'hoy') +
+    kpi('Impuestos + aranceles por ítem', +s.now_tax + +s.now_duty, +s.sim_tax + +s.sim_duty, 'hoy') +
+    `<div class="kpi"><div class="small muted">Productos afectados</div><div class="v">${ups} ▲ · ${downs} ▼</div><div class="small muted">de ${d.products.length}</div></div>`;
+  const maxAbs = Math.max(...d.products.map(p => Math.abs(Number(p.diff_pct))), 0.01);
+  $('#simTbl').innerHTML = '<tr><th>Producto</th><th class="num">Hoy</th><th class="num">Simulado</th><th class="num">Diferencia</th><th style="width:30%">Impacto</th></tr>' +
+    d.products.map(p => { const pc = Number(p.diff_pct); return `<tr><td>${esc(p.name)}</td><td class="num">${fmt(p.now, cur)}</td>
+      <td class="num"><strong>${fmt(p.sim, cur)}</strong></td><td class="num ${pc > 0 ? 'up' : pc < 0 ? 'down' : 'neutral'}">${pc > 0 ? '+' : ''}${pc.toFixed(1)}%</td>
+      <td><span class="dbar ${pc < 0 ? 'neg' : ''}" style="width:${Math.abs(pc) / maxAbs * 100}%"></span></td></tr>`; }).join('');
+}
+async function simApply() {
+  const code = $('#simCountry').value, v = sim.values, c = sim.countries.find(x => x.code === code);
+  if (!confirm(`¿Aplicar estos valores a ${c.name}? Quedará registrado en la auditoría.`)) return;
+  const { fx_per_usd, ...countryValues } = v;
+  await guard(() => api('/api/admin/countries/' + code, { method: 'PUT', body: countryValues }));
+  if (Math.abs(fx_per_usd - sim.base.fx_per_usd) > 1e-9)
+    await guard(() => api('/api/admin/fx/' + c.currency, { method: 'PUT', body: { per_usd: fx_per_usd, locked: true } }));
+  toast('✅ Configuración aplicada a ' + c.name); loadSim();
+}
+
+/* ---------------- matriz ---------------- */
+async function loadMatrix() {
+  const coupon = $('#matrixCoupon').value.trim();
+  const d = await guard(() => api('/api/admin/price-matrix' + (coupon ? '?coupon=' + encodeURIComponent(coupon) : '')));
+  const first = d.catalogs[d.countries[0]?.code];
+  if (!first) { $('#matrixTbl').innerHTML = '<tr><td>Sin datos</td></tr>'; return; }
+  $('#matrixTbl').innerHTML = `<tr><th>Producto</th><th class="num">Merchant (USD)</th>${d.countries.map(c => `<th class="num">${c.flag} ${c.code}<div class="small">${c.currency}</div></th>`).join('')}</tr>` +
+    first.products.map((p, i) => `<tr><td>${esc(p.name)}</td><td class="num">${Number(p.base_price).toFixed(2)}</td>` +
+      d.countries.map(c => { const pp = d.catalogs[c.code].products[i]?.price; return `<td class="num" title="producto ${pp?.breakdown.goods} · arancel ${pp?.breakdown.duty} · imp ${pp?.breakdown.tax} · fees ${pp?.breakdown.fees}">${pp ? fmt(pp.unit_total, c.currency) : '—'}${pp && Number(pp.savings) > 0 ? ' 🏷️' : ''}</td>`; }).join('') + '</tr>').join('');
+}
+
+/* ---------------- auditoría ---------------- */
+function fmtVal(v) { return v === null || v === undefined ? '∅' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); }
+async function loadAudit(entityId) {
+  const qs = new URLSearchParams();
+  if ($('#auditEntity').value) qs.set('entity', $('#auditEntity').value);
+  if ($('#auditActor').value) qs.set('actor', $('#auditActor').value);
+  if (typeof entityId === 'string') qs.set('entity_id', entityId);
+  const rows = await api('/api/admin/audit?' + qs);
+  const icon = { create: '🟢', update: '🟡', delete: '🔴' };
+  $('#auditTbl').innerHTML = '<tr><th>Cuándo</th><th>Quién</th><th>Entidad</th><th>Acción</th><th>Cambios</th></tr>' + rows.map(a => `<tr>
+    <td class="small">${when(a.at)}</td><td><code>${esc(a.actor)}</code></td><td>${esc(a.entity)} <span class="muted">#${esc(a.entity_id)}</span></td>
+    <td>${icon[a.action] || ''} ${a.action}</td>
+    <td class="chg">${Object.entries(a.changes).map(([k, [o, n]]) => `<div><strong>${esc(k)}</strong>: ${a.action === 'update' ? `<span class="diff-old">${esc(fmtVal(o))}</span> → ` : ''}<span class="diff-new">${esc(fmtVal(a.action === 'delete' ? o : n))}</span></div>`).join('')}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Sin registros</td></tr>';
+}
+
+loadCountries();
+</script>
+</body>
+</html>

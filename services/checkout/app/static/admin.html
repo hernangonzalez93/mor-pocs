@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkout · panel del merchant</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .two { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 1000px) { .two { grid-template-columns: 1fr; } }
+  .stack { display: grid; gap: 10px; }
+  .preview { background: repeating-conic-gradient(#f1f5f9 0% 25%, #fff 0% 50%) 50% / 20px 20px; border-radius: 12px; padding: 16px; border: 1px solid var(--line); }
+  .preview iframe { width: 100%; border: 0; height: 900px; }
+  .methods-list label { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .methods-list small { color: var(--muted); }
+  pre { white-space: pre-wrap; }
+  input[type=color] { width: 60px; height: 34px; padding: 2px; }
+  .login { max-width: 420px; margin: 80px auto; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .preset { border: 1px solid var(--line); border-radius: 10px; padding: 8px; cursor: pointer; background: #fff; text-align: left; font-size: 12px; transition: transform .12s, box-shadow .12s; }
+  .preset:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.08); }
+  .preset .sw { height: 34px; border-radius: 6px; margin-bottom: 6px; display: flex; align-items: flex-end; padding: 4px; gap: 4px; }
+  .preset .sw i { display: block; height: 10px; flex: 1; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">💳 Checkout MoR · panel del merchant</span>
+  <div class="row"><span id="who" class="small"></span><a href="/docs" target="_blank">API ›</a><a href="#" onclick="logout()">Salir</a></div>
+</header>
+
+<div class="card login" id="login">
+  <h2>Ingresar</h2>
+  <p class="muted">Usa la <strong>secret key</strong> del merchant. En la demo: <code>sk_test_andes</code></p>
+  <div class="row"><input id="sk" placeholder="sk_..." style="flex:1"><button class="primary" onclick="login()">Entrar</button></div>
+</div>
+
+<main id="app" class="hidden">
+  <nav class="tabs" id="tabs">
+    <button data-tab="look" class="active">Apariencia</button>
+    <button data-tab="pay">Métodos de pago y campos</button>
+    <button data-tab="int">Integración</button>
+    <button data-tab="sessions">Sesiones</button>
+    <button data-tab="countries">Países (config MoR)</button>
+  </nav>
+
+  <section id="tab-look" class="two">
+    <div class="card stack" id="themeForm">
+      <h3>Personaliza tu checkout</h3>
+      <div class="small muted">Empieza con un tema y ajústalo a tu marca</div>
+      <div class="presets" id="presets"></div>
+      <label class="field">Nombre a mostrar<input name="display_name"></label>
+      <label class="field">URL del logo<input name="logo_url" placeholder="https://..."></label>
+      <div class="row">
+        <label class="field">Color principal<input type="color" name="primary_color"></label>
+        <label class="field">Fondo<input type="color" name="background_color"></label>
+        <label class="field">Texto<input type="color" name="text_color"></label>
+      </div>
+      <label class="field">Bordes redondeados: <span id="rv"></span>px<input type="range" min="0" max="24" name="border_radius"></label>
+      <label class="field">Tipografía<select name="font_family">
+        <option value="Inter, system-ui, sans-serif">Inter / sistema</option>
+        <option value="Georgia, 'Times New Roman', serif">Serif clásica</option>
+        <option value="'Trebuchet MS', Helvetica, sans-serif">Trebuchet</option>
+        <option value="ui-monospace, Consolas, monospace">Monoespaciada</option></select></label>
+      <label class="field">Texto del botón<input name="button_label"></label>
+      <label class="field">Diseño<select name="layout"><option value="two_columns">Dos columnas</option><option value="one_column">Una columna</option></select></label>
+      <div class="row"><button onclick="preview()">👁 Previsualizar</button><button class="primary" onclick="saveTheme()">Guardar apariencia</button></div>
+      <p class="small muted">La vista previa crea una sesión de prueba con la apariencia actual (sin guardar).</p>
+    </div>
+    <div class="preview"><iframe id="previewFrame" title="preview"></iframe></div>
+  </section>
+
+  <section id="tab-pay" class="two hidden">
+    <div class="card">
+      <h3>Métodos de pago que ofreces</h3>
+      <p class="muted small">El comprador ve la intersección entre lo que existe en su país y lo que marques aquí.</p>
+      <div class="methods-list" id="methods"></div>
+      <h3 style="margin-top:16px">Datos que pides</h3>
+      <label><input type="checkbox" id="require_phone"> Teléfono obligatorio</label><br>
+      <label><input type="checkbox" id="collect_shipping"> Pedir dirección de envío (desmarca para bienes digitales)</label>
+      <div style="margin-top:12px"><button class="primary" onclick="savePay()">Guardar</button></div>
+    </div>
+    <div class="card"><h3>Qué verá un comprador en cada país</h3><div id="perCountry"></div></div>
+  </section>
+
+  <section id="tab-int" class="hidden">
+    <div class="card stack">
+      <h3>Credenciales y seguridad</h3>
+      <div>Publishable key (navegador): <code id="pk"></code></div>
+      <label class="field">Orígenes permitidos para la publishable key (uno por línea)<textarea id="origins" rows="3"></textarea></label>
+      <label class="field">Webhook de órdenes pagadas<input id="webhook"></label>
+      <div><button class="primary" onclick="saveInt()">Guardar</button></div>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr));margin-top:16px" id="snippets"></div>
+  </section>
+
+  <section id="tab-sessions" class="card hidden">
+    <div class="row"><h3 style="margin:0">Sesiones de checkout</h3><span class="spacer"></span><button onclick="loadSessions()">↻</button></div>
+    <table id="sessionsTbl"></table>
+    <h3 style="margin-top:20px">Registro de cambios <span class="muted small" id="auditFor"></span></h3>
+    <table id="auditTbl"></table>
+  </section>
+
+  <section id="tab-countries" class="card hidden">
+    <h3>Configuración por país (la administra el MoR)</h3>
+    <p class="muted small">Formato de teléfono, dirección, identificación fiscal y métodos de pago locales. Editable vía <code>PUT /api/v1/admin/countries/{code}</code>.</p>
+    <table id="countriesTbl"></table>
+  </section>
+</main>
+
+<script src="/static/common.js"></script>
+<script>
+let SK = localStorage.getItem('mor-sk') || '';
+let M = null, ALL_METHODS = [];
+const BASE = location.origin;
+
+async function capi(path, { method = 'GET', body } = {}) {
+  const r = await fetch('/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SK, 'X-Actor': 'merchant-admin' }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(typeof d?.detail === 'string' ? d.detail : (d?.detail?.message || JSON.stringify(d?.detail)));
+  return d;
+}
+
+async function login() {
+  SK = $('#sk').value.trim() || SK;
+  try { M = await capi('/merchant'); } catch (e) { return toast(e.message, true); }
+  localStorage.setItem('mor-sk', SK);
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#who').textContent = M.name;
+  ALL_METHODS = await capi('/payment-methods');
+  fillTheme(); preview();
+}
+function logout() { localStorage.removeItem('mor-sk'); location.reload(); }
+
+$$('#tabs button').forEach(b => b.onclick = () => {
+  $$('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  $$('main > section').forEach(s => s.classList.add('hidden'));
+  $('#tab-' + b.dataset.tab).classList.remove('hidden');
+  ({ look: () => {}, pay: loadPay, int: loadInt, sessions: loadSessions, countries: loadCountries })[b.dataset.tab]();
+});
+
+/* apariencia */
+const PRESETS = [
+  ['🏔️ Andes', { primary_color: '#14532d', background_color: '#ffffff', text_color: '#0f172a', border_radius: 10, font_family: 'Inter, system-ui, sans-serif', layout: 'two_columns' }],
+  ['◻️ Minimal', { primary_color: '#111111', background_color: '#ffffff', text_color: '#111111', border_radius: 2, font_family: 'Inter, system-ui, sans-serif', layout: 'one_column' }],
+  ['🌙 Noche', { primary_color: '#22d3ee', background_color: '#0f172a', text_color: '#e2e8f0', border_radius: 14, font_family: 'Inter, system-ui, sans-serif', layout: 'two_columns' }],
+  ['🪸 Coral', { primary_color: '#f43f5e', background_color: '#fff7ed', text_color: '#431407', border_radius: 22, font_family: "'Trebuchet MS', Helvetica, sans-serif", layout: 'two_columns' }],
+  ['🏛️ Corporativo', { primary_color: '#1d4ed8', background_color: '#ffffff', text_color: '#1e293b', border_radius: 6, font_family: "Georgia, 'Times New Roman', serif", layout: 'two_columns' }],
+  ['🌿 Matcha', { primary_color: '#65a30d', background_color: '#f7fee7', text_color: '#1a2e05', border_radius: 16, font_family: 'Inter, system-ui, sans-serif', layout: 'one_column' }],
+];
+function renderPresets() {
+  $('#presets').innerHTML = PRESETS.map(([name, t], i) => `<button class="preset" data-i="${i}">
+    <div class="sw" style="background:${t.background_color};border:1px solid #e2e8f0;border-radius:${Math.min(t.border_radius, 12)}px">
+      <i style="background:${t.primary_color}"></i><i style="background:${t.text_color};opacity:.7"></i></div>${name}</button>`).join('');
+  $$('#presets .preset').forEach(b => b.onclick = () => {
+    const t = PRESETS[b.dataset.i][1];
+    for (const el of $$('#themeForm [name]')) if (t[el.name] !== undefined) el.value = t[el.name];
+    $('#rv').textContent = t.border_radius;
+    preview();
+  });
+}
+function fillTheme() {
+  renderPresets();
+  for (const el of $$('#themeForm [name]')) el.value = M.theme[el.name] ?? '';
+  $('#rv').textContent = M.theme.border_radius;
+  $('#themeForm [name=border_radius]').oninput = e => $('#rv').textContent = e.target.value;
+}
+function themeValues() {
+  const t = {}; for (const el of $$('#themeForm [name]')) t[el.name] = el.name === 'border_radius' ? Number(el.value) : (el.value || null);
+  return t;
+}
+async function preview() {
+  const s = await guard(() => capi('/sessions', { method: 'POST', body: { items: [{ sku: 'AO-JKT-001', quantity: 1 }, { sku: 'AO-BTL-008', quantity: 2 }], country: 'CL', integration: 'preview', appearance: themeValues() } }));
+  $('#previewFrame').src = s.hosted_url;
+}
+async function saveTheme() { M = await guard(() => capi('/merchant', { method: 'PUT', body: { theme: themeValues() } })); toast('Apariencia guardada'); preview(); }
+
+/* pagos */
+async function loadPay() {
+  $('#require_phone').checked = M.require_phone; $('#collect_shipping').checked = M.collect_shipping;
+  $('#methods').innerHTML = ALL_METHODS.map(m => `<label><input type="checkbox" value="${m.code}" ${M.enabled_methods.includes(m.code) ? 'checked' : ''}>
+    <span>${m.icon} ${esc(m.name)} <small>· ${m.countries.join(', ')}</small></span></label>`).join('');
+  const countries = await capi('/countries');
+  const forms = await Promise.all(countries.map(c => capi(`/countries/${c.code}/form`)));
+  $('#perCountry').innerHTML = '<table><tr><th>País</th><th>Métodos visibles</th><th>Teléfono</th><th>ID fiscal</th></tr>' + countries.map((c, i) => `<tr>
+    <td>${c.flag} ${esc(c.name)}</td><td>${forms[i].payment_methods.map(m => m.icon + ' ' + esc(m.name)).join('<br>') || '<span class="badge bad">ninguno</span>'}</td>
+    <td>${forms[i].phone.prefix}${forms[i].phone.required ? '' : ' (opc.)'}</td><td>${forms[i].tax_id ? esc(forms[i].tax_id.label) + (forms[i].tax_id.required ? ' *' : '') : '—'}</td></tr>`).join('') + '</table>';
+}
+async function savePay() {
+  const enabled = $$('#methods input:checked').map(i => i.value);
+  M = await guard(() => capi('/merchant', { method: 'PUT', body: { enabled_methods: enabled, require_phone: $('#require_phone').checked, collect_shipping: $('#collect_shipping').checked } }));
+  toast('Guardado'); loadPay();
+}
+
+/* integración */
+function loadInt() {
+  $('#pk').textContent = M.publishable_key; $('#origins').value = (M.allowed_origins || []).join('\n'); $('#webhook').value = M.webhook_url || '';
+  const items = `[{ sku: 'AO-JKT-001', quantity: 1 }]`;
+  const snippets = [
+    ['1 · Widget JS (script)', 'Copia y pega en tu web. Crea la sesión y monta el checkout en un iframe que se autoajusta.',
+`<div id="checkout"></div>
+<script src="${BASE}/sdk/mor-checkout.js"><\/script>
+<script>
+  MorCheckout.create({
+    publishableKey: '${M.publishable_key}',
+    items: ${items},
+    country: 'CL',
+    appearance: { primary_color: '#14532d' },
+    onSuccess: (e) => console.log('pagado', e),
+  }).mount('#checkout');
+<\/script>`],
+    ['2 · Iframe embebido', 'Tu backend crea la sesión (secret key) y tú solo pones el iframe.',
+`# backend
+curl -X POST ${BASE}/api/v1/sessions \\
+  -H "Authorization: Bearer sk_test_..." -H "Content-Type: application/json" \\
+  -d '{"items":[{"sku":"AO-JKT-001","quantity":1}],"country":"MX","integration":"iframe"}'
+
+<!-- frontend: usa embed_url de la respuesta -->
+<iframe src="${BASE}/c/cs_xxx?embed=1" style="width:100%;height:900px;border:0"></iframe>`],
+    ['3 · Página alojada (redirect)', 'Lo más simple: rediriges al comprador y vuelve a tu success_url.',
+`MorCheckout.redirect({
+  publishableKey: '${M.publishable_key}',
+  items: ${items},
+  successUrl: 'https://tutienda.com/gracias',
+  cancelUrl: 'https://tutienda.com/carrito',
+});`],
+    ['4 · API REST (headless)', 'Construye tu propia UI. Docs OpenAPI en /docs.',
+`POST  /api/v1/sessions                 crear
+GET   /api/v1/sessions/{id}            leer (precios, form, métodos)
+PATCH /api/v1/sessions/{id}            {"country":"BR"} recalcula todo
+POST  /api/v1/sessions/{id}/confirm    pagar
+GET   /api/v1/countries/{code}/form    campos y métodos por país`],
+    ['5 · MCP (agentes de IA)', 'Servidor MCP streamable HTTP con herramientas de catálogo, cotización y checkout.',
+`{
+  "mcpServers": {
+    "mor-checkout": { "type": "http", "url": "http://localhost:7005/mcp" }
+  }
+}`],
+  ];
+  $('#snippets').innerHTML = snippets.map(([t, d, c]) => `<div class="card"><h3>${t}</h3><p class="muted small">${d}</p><pre>${esc(c)}</pre></div>`).join('');
+}
+async function saveInt() {
+  M = await guard(() => capi('/merchant', { method: 'PUT', body: { allowed_origins: $('#origins').value.split('\n').map(s => s.trim()).filter(Boolean), webhook_url: $('#webhook').value || null } }));
+  toast('Guardado');
+}
+
+/* sesiones */
+async function loadSessions() {
+  const rows = await capi('/sessions');
+  const cls = { completed: 'ok', open: '', pending_payment: 'warn', canceled: 'bad', expired: 'bad' };
+  $('#sessionsTbl').innerHTML = '<tr><th>Sesión</th><th>Integración</th><th>País</th><th class="num">Total</th><th>Estado</th><th>Email</th><th>Método</th><th>Creada</th><th></th></tr>' +
+    rows.map(s => `<tr><td><code>${s.id}</code></td><td><span class="badge">${s.integration}</span></td><td>${s.country}</td><td class="num">${fmt(s.total, s.currency)}</td>
+      <td><span class="badge ${cls[s.status] ?? ''}">${s.status}</span></td><td>${esc(s.email || '')}</td><td>${esc(s.payment_method || '')}</td><td class="small">${when(s.created_at)}</td>
+      <td><a href="/c/${s.id}" target="_blank">abrir</a> · <a href="#" onclick="loadAudit('${s.id}');return false">cambios</a></td></tr>`).join('');
+  loadAudit();
+}
+async function loadAudit(sessionId) {
+  $('#auditFor').textContent = sessionId ? '· ' + sessionId : '· todos';
+  const rows = await capi('/audit' + (sessionId ? '?session_id=' + sessionId : ''));
+  const v = x => x === null || x === undefined ? '∅' : typeof x === 'object' ? JSON.stringify(x) : String(x);
+  $('#auditTbl').innerHTML = '<tr><th>Cuándo</th><th>Quién</th><th>Entidad</th><th>Acción</th><th>Cambios</th></tr>' + rows.map(a => `<tr><td class="small">${when(a.at)}</td>
+    <td><code>${esc(a.actor)}</code></td><td>${a.entity} <span class="muted">#${esc(a.entity_id)}</span></td><td>${a.action}</td>
+    <td class="small">${Object.entries(a.changes).slice(0, 8).map(([k, [o, n]]) => `<div><strong>${k}</strong>: ${a.action === 'update' ? `<span class="diff-old">${esc(v(o))}</span> → ` : ''}<span class="diff-new">${esc(v(a.action === 'delete' ? o : n)).slice(0, 160)}</span></div>`).join('')}</td></tr>`).join('');
+}
+
+/* países */
+async function loadCountries() {
+  const rows = await capi('/admin/countries');
+  $('#countriesTbl').innerHTML = '<tr><th>País</th><th>Teléfono</th><th>Código postal</th><th>Región</th><th>ID fiscal</th><th>Entrega</th><th>Métodos locales</th></tr>' + rows.map(c => `<tr>
+    <td><strong>${c.country}</strong></td><td>${c.phone_prefix} · ${c.phone_digits_min === c.phone_digits_max ? c.phone_digits_min : c.phone_digits_min + '-' + c.phone_digits_max} díg.</td>
+    <td>${esc(c.postal_label)} ${c.postal_required ? '*' : ''} <span class="muted small">${esc(c.postal_example)}</span></td>
+    <td>${esc(c.region_label)} ${c.regions ? `<span class="muted small">(${c.regions.length} opciones)</span>` : '<span class="muted small">(texto libre)</span>'}</td>
+    <td>${c.tax_id_label ? esc(c.tax_id_label) + (c.tax_id_required ? ' *' : '') : '—'}</td>
+    <td>${c.delivery_min_days != null ? `📦 ${c.delivery_min_days}-${c.delivery_max_days} días` : '—'}</td><td>${c.payment_methods.join(', ')}</td></tr>`).join('');
+}
+
+if (SK) { $('#sk').value = SK; login(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Andes Outdoor · tienda con checkout MoR integrado</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; font-size: 14px; }
+  header { background: #14532d; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  main { max-width: 1300px; margin: auto; padding: 20px 24px; display: grid; grid-template-columns: 1fr 560px; gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .p img { width: 100%; border-radius: 8px; } .p h4 { margin: 6px 0; font-size: 14px; }
+  button { font: inherit; cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; }
+  button.primary { background: #14532d; color: #fff; border-color: #14532d; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button.active { background: #14532d; color: #fff; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .muted { color: #64748b; font-size: 12px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px; font-size: 12px; overflow: auto; max-height: 200px; white-space: pre-wrap; }
+  #mount { min-height: 100px; margin-top: 12px; }
+  .cart-line { display: flex; justify-content: space-between; padding: 4px 0; }
+  select, input { font: inherit; padding: 6px; border-radius: 8px; border: 1px solid #cbd5e1; }
+</style>
+</head>
+<body>
+<header><strong>🏔️ Andes Outdoor</strong><span class="muted" style="color:#bbf7d0">Web del merchant con el checkout del MoR integrado</span></header>
+<main>
+  <section>
+    <div class="card">
+      <h3 style="margin-top:0">Productos <span class="muted">(precios base del merchant en USD; el checkout los convierte al país del comprador)</span></h3>
+      <div class="products" id="products">Cargando…</div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-top:0">Eventos recibidos del checkout</h3>
+      <pre id="log">—</pre>
+    </div>
+  </section>
+
+  <aside class="card">
+    <h3 style="margin-top:0">🛒 Carrito</h3>
+    <div id="cart" class="muted">Vacío</div>
+    <hr>
+    <div class="row">
+      <label>País inicial <select id="country"><option>CL</option><option>MX</option><option>BR</option><option>CO</option><option>PE</option><option>ES</option><option>GB</option><option>US</option></select></label>
+      <label>Color <input type="color" id="color" value="#14532d"></label>
+      <label>Bordes <input type="range" id="radius" min="0" max="24" value="12" style="width:80px"></label>
+    </div>
+    <p class="muted">Elige cómo integrar el checkout:</p>
+    <div class="tabs" id="modes">
+      <button data-mode="widget" class="active">Widget JS</button>
+      <button data-mode="iframe">Iframe</button>
+      <button data-mode="redirect">Redirect (hosted)</button>
+    </div>
+    <p class="muted" id="modeHelp"></p>
+    <button class="primary" id="go" style="width:100%">Pagar</button>
+    <div id="mount"></div>
+  </aside>
+</main>
+
+<script src="http://localhost:7003/sdk/mor-checkout.js"></script>
+<script>
+const MERCHANT_FEED = 'http://localhost:7001/feed.json';
+const CHECKOUT = 'http://localhost:7003';
+const PK = 'pk_test_andes';
+const cart = {};
+let mode = 'widget', products = [], widget = null;
+
+const help = {
+  widget: 'Una línea de <script>: el SDK crea la sesión con la publishable key y monta el checkout en un iframe que se autoajusta. Recibes eventos (onReady, onChange, onSuccess).',
+  iframe: 'Tu backend crea la sesión (aquí lo simulamos) y tu página solo pone un <iframe src="…?embed=1">. Escuchas los eventos con postMessage.',
+  redirect: 'Rediriges al comprador a la página alojada del MoR y vuelve a tu web al terminar (success_url).',
+};
+
+function log(type, data) {
+  const el = document.getElementById('log');
+  const line = `${new Date().toLocaleTimeString()}  ${type}  ${JSON.stringify(data)}`;
+  el.textContent = (el.textContent === '—' ? '' : el.textContent + '\n') + line;
+  el.scrollTop = el.scrollHeight;
+}
+
+async function loadProducts() {
+  const feed = await (await fetch(MERCHANT_FEED)).json();
+  products = feed.products.filter(p => p.available);
+  document.getElementById('products').innerHTML = products.map(p => `<div class="p"><img src="${p.image_url}" alt="">
+    <h4>${p.name}</h4><div><strong>US$ ${p.price}</strong></div><button onclick="add('${p.sku}')" style="margin-top:6px;width:100%">Agregar</button></div>`).join('');
+}
+function add(sku) { cart[sku] = (cart[sku] || 0) + 1; renderCart(); }
+function renderCart() {
+  const items = Object.entries(cart);
+  document.getElementById('cart').innerHTML = items.length ? items.map(([sku, q]) => {
+    const p = products.find(x => x.sku === sku); return `<div class="cart-line"><span>${p.name} × ${q}</span><span>US$ ${(p.price * q).toFixed(2)}</span></div>`;
+  }).join('') : 'Vacío';
+}
+const items = () => Object.entries(cart).map(([sku, quantity]) => ({ sku, quantity }));
+const appearance = () => ({ primary_color: document.getElementById('color').value, border_radius: Number(document.getElementById('radius').value), button_label: 'Comprar' });
+
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('active', x === b));
+  mode = b.dataset.mode; document.getElementById('modeHelp').textContent = help[mode];
+  if (widget) widget.unmount(); document.getElementById('mount').innerHTML = '';
+});
+document.getElementById('modeHelp').textContent = help[mode];
+
+document.getElementById('go').onclick = async () => {
+  if (!items().length) { cart['AO-JKT-001'] = 1; renderCart(); }
+  const country = document.getElementById('country').value;
+  const mount = document.getElementById('mount');
+  if (widget) widget.unmount();
+  mount.innerHTML = '';
+
+  if (mode === 'widget') {
+    widget = MorCheckout.create({
+      publishableKey: PK, items: items(), country, appearance: appearance(),
+      onReady: e => log('ready', e), onChange: e => log('change', e), onPending: e => log('pending', e),
+      onSuccess: e => { log('✅ success', e); for (const k in cart) delete cart[k]; renderCart(); },
+      onError: e => log('error', e),
+    });
+    widget.mount('#mount').then(s => log('session_created', { id: s.id, total: s.total, currency: s.currency }));
+  }
+
+  if (mode === 'iframe') {
+    // En producción esta llamada la hace TU servidor con la secret key.
+    const r = await fetch(CHECKOUT + '/api/v1/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + PK },
+      body: JSON.stringify({ items: items(), country, appearance: appearance(), integration: 'iframe' }) });
+    const s = await r.json();
+    if (!r.ok) return log('error', s);
+    log('session_created', { id: s.id, embed_url: s.embed_url });
+    mount.innerHTML = `<iframe id="raw" src="${s.embed_url}" style="width:100%;height:900px;border:0"></iframe>`;
+  }
+
+  if (mode === 'redirect') {
+    MorCheckout.redirect({ publishableKey: PK, items: items(), country, appearance: appearance(),
+      successUrl: location.origin + '/?paid=1', cancelUrl: location.href });
+  }
+};
+
+// Escucha manual de eventos para el modo iframe (el widget lo hace por ti).
+window.addEventListener('message', e => {
+  if (mode !== 'iframe' || e.origin !== CHECKOUT || e.data?.source !== 'mor-checkout') return;
+  if (e.data.type === 'resize') { const f = document.getElementById('raw'); if (f) f.style.height = e.data.height + 'px'; return; }
+  log(e.data.type, e.data);
+});
+
+if (new URLSearchParams(location.search).has('paid')) log('✅ volviste desde el checkout alojado', Object.fromEntries(new URLSearchParams(location.search)));
+loadProducts();
+</script>
+</body>
+</html>
