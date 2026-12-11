@@ -1,7 +1,7 @@
 # Tecnologías usadas
 
 > Volver al [README](../README.md) · Detalle de cada POC: [POC 1 · Pricing](POC-1-PRICING.md)
-> y [POC 2 · Checkout](POC-2-CHECKOUT.md) · [Toques creativos](TOQUES-CREATIVOS.md)
+> y [POC 2 · Checkout](POC-2-CHECKOUT.md) · [Toques creativos](TOQUES-CREATIVOS.md) · [URLs](URLS.md)
 
 ## Resumen
 

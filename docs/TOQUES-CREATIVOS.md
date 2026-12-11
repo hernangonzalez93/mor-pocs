@@ -4,7 +4,7 @@ Además de cumplir los requisitos, las dos POC tienen detalles pensados para que
 sea más claro y agradable para el comprador, y configurar sea más fácil para el MoR y el merchant.
 
 > Volver al [README](../README.md) · Ver también [Tecnologías](TECNOLOGIAS.md),
-> [POC 1 · Pricing](POC-1-PRICING.md) y [POC 2 · Checkout](POC-2-CHECKOUT.md).
+> [POC 1 · Pricing](POC-1-PRICING.md) y [POC 2 · Checkout](POC-2-CHECKOUT.md) · [URLs](URLS.md).
 
 ## Pricing
 

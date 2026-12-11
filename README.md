@@ -23,6 +23,7 @@ y pagando por ellos los aranceles (duties), impuestos (taxes) y fees.
 | [docs/TECNOLOGIAS.md](docs/TECNOLOGIAS.md) | Tecnologías, servicios, puertos y principios de diseño |
 | [docs/POC-1-PRICING.md](docs/POC-1-PRICING.md) | Pricing en detalle: motor de precios, conexión con la web del merchant y actualización de precios |
 | [docs/POC-2-CHECKOUT.md](docs/POC-2-CHECKOUT.md) | Checkout en detalle: guía de cada integración (redirect, widget, iframe, API, MCP) y webhooks |
+| [docs/URLS.md](docs/URLS.md) | Todas las URLs: pantallas, APIs, MCP, documentación y repositorio |
 
 ---
 
@@ -288,3 +289,9 @@ promoción), responde `409 price_changed` y muestra el nuevo total antes de cobr
 - **Webhooks sin reintentos**: agregar cola con reintentos y backoff.
 - **Iframe**: `frame-ancestors *` y `postMessage('*')`. Restringir a los orígenes del merchant.
 - **Merchant simulado en memoria**: al reiniciar ese contenedor vuelve al catálogo inicial.
+
+---
+
+## Licencia
+
+[MIT](LICENSE): puedes usar, copiar, modificar y distribuir este código libremente, manteniendo el aviso de copyright.

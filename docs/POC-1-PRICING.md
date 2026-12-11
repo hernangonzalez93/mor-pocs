@@ -1,7 +1,7 @@
 # POC 1 · Pricing
 
 > Volver al [README](../README.md) · [Tecnologías](TECNOLOGIAS.md) ·
-> [POC 2 · Checkout](POC-2-CHECKOUT.md) · [Toques creativos](TOQUES-CREATIVOS.md)
+> [POC 2 · Checkout](POC-2-CHECKOUT.md) · [Toques creativos](TOQUES-CREATIVOS.md) · [URLs](URLS.md)
 
 ## Qué problema resuelve
 
